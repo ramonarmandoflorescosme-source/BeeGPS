@@ -1,0 +1,1295 @@
+beegps-corregido.html
+100%
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="author" content="RAFC" />
+  <meta name="description" content="BeeGPS — Interfaz de monitoreo GPS con integración Traccar API REST y soporte Proxy CORS. Desarrollado por RAFC (2026)." />
+  <title>BeeGPS — Rastreo GPS Multi-Marca</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --panel: #ffffff;
+      --text: #1e293b;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --primary: #2563eb;
+      --success: #16a34a;
+      --danger: #dc2626;
+      --warning: #d97706;
+    }
+    [data-theme="dark"] {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --border: #334155;
+      --primary: #3b82f6;
+      --success: #22c55e;
+      --danger: #ef4444;
+      --warning: #f59e0b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+
+    header {
+      background: var(--panel); border-bottom: 1px solid var(--border);
+      padding: 8px 12px; display: flex; justify-content: space-between; align-items: center; gap: 6px; z-index: 1000; flex-wrap: wrap;
+    }
+    .brand { font-weight: 700; font-size: 0.98rem; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+    .badge { font-size: 0.68rem; padding: 3px 8px; border-radius: 12px; background: var(--primary); color: #fff; }
+    .header-actions { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
+    button, .map-select {
+      border: 1px solid var(--border); background: var(--panel); color: var(--text);
+      padding: 6px 9px; border-radius: 8px; font-size: 0.78rem; font-weight: 600; cursor: pointer;
+    }
+    button.primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+    button.danger { background: var(--danger); color: #fff; border-color: var(--danger); }
+    button.success { background: var(--success); color: #fff; border-color: var(--success); }
+    button.warning { background: var(--warning); color: #fff; border-color: var(--warning); }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    .status-bar {
+      font-size: 0.75rem; padding: 5px 12px; background: var(--bg); border-bottom: 1px solid var(--border);
+      color: var(--muted); display: flex; justify-content: space-between; align-items: center; gap: 8px; z-index: 950;
+    }
+    .status-bar.ok { background: rgba(22, 163, 74, 0.12); color: var(--success); font-weight: 600; }
+    .status-bar.err { background: rgba(220, 38, 38, 0.12); color: var(--danger); font-weight: 600; }
+    .status-bar.warn { background: rgba(217, 119, 6, 0.12); color: var(--warning); font-weight: 600; }
+
+    .alarm-banner {
+      display: none; background: #dc2626; color: #fff; padding: 8px 12px;
+      font-size: 0.82rem; font-weight: 700; justify-content: space-between; align-items: center; gap: 8px; z-index: 1100;
+      animation: pulseBg 1s infinite alternate;
+    }
+    @keyframes pulseBg { from { background: #dc2626; } to { background: #991b1b; } }
+    .alarm-banner button { background: #fff; color: #dc2626; border: none; padding: 4px 10px; font-weight: 700; }
+
+    .layout { display: flex; flex: 1; overflow: hidden; position: relative; }
+    .sidebar {
+      width: 350px; background: var(--panel); border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; z-index: 900; overflow-y: auto;
+    }
+    .search-box { padding: 8px 12px; border-bottom: 1px solid var(--border); display: flex; gap: 6px; }
+    .search-box input {
+      flex: 1; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--bg); color: var(--text); font-size: 0.82rem;
+    }
+    .section-title { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); padding: 9px 14px 5px; font-weight: 700; }
+    .empty-state { padding: 16px; font-size: 0.83rem; color: var(--muted); text-align: center; line-height: 1.45; }
+
+    .device-card {
+      padding: 10px 14px; border-bottom: 1px solid var(--border); cursor: pointer; transition: background 0.15s;
+    }
+    .device-card:hover, .device-card.active { background: rgba(37, 99, 235, 0.08); }
+    .device-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 3px; }
+    .device-name { font-weight: 700; font-size: 0.9rem; }
+    .status-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; margin-right: 5px; }
+    .online { background: var(--success); }
+    .offline { background: var(--muted); }
+    .device-meta { font-size: 0.76rem; color: var(--muted); display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-top: 2px; }
+    .device-owner { font-size: 0.74rem; color: var(--primary); font-weight: 600; margin-top: 2px; }
+    .del-btn { padding: 3px 7px; font-size: 0.7rem; border-radius: 6px; }
+    .pager { display: flex; justify-content: space-between; align-items: center; padding: 8px 14px; font-size: 0.78rem; border-bottom: 1px solid var(--border); }
+
+    .controls-box { padding: 11px 14px; border-top: 1px solid var(--border); margin-top: auto; background: var(--bg); }
+    .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; font-size: 0.78rem; }
+    .stat { background: var(--panel); padding: 7px 8px; border-radius: 8px; border: 1px solid var(--border); }
+    .stat span { display: block; color: var(--muted); font-size: 0.68rem; }
+    .stat.full { grid-column: 1 / -1; }
+    .control-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
+
+    #map { flex: 1; height: 100%; z-index: 1; position: relative; }
+    [data-theme="dark"] .leaflet-tile-pane.dark-filter {
+      filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%);
+    }
+
+    .speed-legend {
+      position: absolute; right: 12px; bottom: 20px; z-index: 850;
+      background: var(--panel); color: var(--text); border: 1px solid var(--border);
+      border-radius: 10px; padding: 10px 12px; font-size: 0.75rem; box-shadow: 0 6px 18px rgba(0,0,0,0.16);
+      display: none; min-width: 165px;
+    }
+    .speed-legend h4 { font-size: 0.72rem; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+    .legend-row { display: flex; align-items: center; gap: 7px; margin-bottom: 4px; }
+    .legend-swatch { width: 18px; height: 5px; border-radius: 3px; flex-shrink: 0; }
+
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.55); display: none;
+      align-items: center; justify-content: center; z-index: 2000; padding: 14px;
+    }
+    .modal {
+      background: var(--panel); border-radius: 12px; width: 100%; max-width: 470px; max-height: 90vh; overflow-y: auto;
+      padding: 18px; border: 1px solid var(--border);
+    }
+    .modal h3 { margin-bottom: 10px; font-size: 1.02rem; }
+    .field { margin-bottom: 9px; }
+    .field label { display: block; font-size: 0.77rem; color: var(--muted); margin-bottom: 3px; }
+    .field input, .field select, .field textarea {
+      width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--bg); color: var(--text); font-size: 0.87rem;
+    }
+    .hint { font-size: 0.72rem; color: var(--muted); margin-top: 3px; line-height: 1.35; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 12px; flex-wrap: wrap; }
+
+    .list-item {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; margin-bottom: 6px; background: var(--bg); font-size: 0.8rem;
+    }
+    .list-item small { display: block; color: var(--muted); font-size: 0.71rem; }
+    .range-row {
+      display: grid; grid-template-columns: 1fr 1fr 48px auto; gap: 6px; align-items: center;
+      padding: 7px 8px; border: 1px solid var(--border); border-radius: 8px; margin-bottom: 6px; background: var(--bg);
+    }
+    .range-row input[type="number"] { padding: 6px; font-size: 0.82rem; width: 100%; border-radius: 6px; border: 1px solid var(--border); background: var(--panel); color: var(--text); }
+    .range-row input[type="color"] { width: 44px; height: 32px; border: none; background: transparent; cursor: pointer; padding: 0; }
+    .footer-credit {
+      font-size: 0.7rem; text-align: center; color: var(--muted); padding: 8px 10px;
+      border-top: 1px solid var(--border); cursor: pointer; line-height: 1.35;
+    }
+    .footer-credit:hover { color: var(--text); }
+    .about-box {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
+      padding: 12px; font-size: 0.82rem; line-height: 1.5;
+    }
+    .about-box p { margin-bottom: 8px; }
+    .about-box p:last-child { margin-bottom: 0; }
+
+    @media (max-width: 768px) {
+      .layout { flex-direction: column-reverse; }
+      header { padding: 6px 8px; }
+      .header-actions {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        max-width: 100%;
+        padding-bottom: 2px;
+        scrollbar-width: none;
+      }
+      .header-actions::-webkit-scrollbar { display: none; }
+      .header-actions button, .header-actions .map-select {
+        flex: 0 0 auto;
+        min-height: 36px;
+        padding: 6px 8px;
+      }
+      .sidebar { width: 100%; height: 50%; max-height: 54vh; border-right: none; border-top: 1px solid var(--border); }
+      #map { height: 50%; }
+      .del-btn, .pager button { min-width: 36px; min-height: 34px; }
+      .speed-legend { bottom: 12px; right: 10px; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <span>🐝 BeeGPS</span>
+    <span class="badge" id="modeBadge">Servidor en Vivo</span>
+  </div>
+  <div class="header-actions">
+    <select id="langSelector" class="map-select" onchange="setLanguage(this.value)" title="Idioma / Language">
+      <option value="es">🌐 ES</option>
+      <option value="en">🌐 EN</option>
+    </select>
+    <select id="mapSelector" class="map-select" onchange="changeMapLayer(this.value)">
+      <option value="google_streets">🗺️ Google</option>
+      <option value="google_hybrid">🛰️ Híbrido</option>
+      <option value="esri_streets">🏙️ Esri</option>
+      <option value="esri_sat">🌍 Satélite</option>
+    </select>
+    <button onclick="openHistoryModal()" data-i18n="btnHistory">📜 Historial</button>
+    <button onclick="openSpeedModal()" data-i18n="btnSpeeds">🎨 Velocidades</button>
+    <button onclick="openGeofenceModal()" data-i18n="btnGeofences">⭕ Geocercas</button>
+    <button onclick="openAlarmModal()" data-i18n="btnAlarms">🔔 Alarmas</button>
+    <button onclick="manualSync()" title="Sync">🔄</button>
+    <button onclick="openAddModal()" data-i18n="btnAddGps">+ GPS</button>
+    <button onclick="openModal('serverModal')" data-i18n="btnServer">Servidor</button>
+    <button onclick="openModal('aboutModal')" data-i18n="btnAbout">ℹ️ Acerca de</button>
+    <button onclick="toggleTheme()" id="themeBtn">🌙</button>
+  </div>
+</header>
+
+<div class="alarm-banner" id="alarmBanner">
+  <span id="alarmBannerText">🚨 ALERTA ACTIVA</span>
+  <button onclick="silenceAlarm()" data-i18n="btnSilence">Silenciar</button>
+</div>
+
+<div class="status-bar" id="statusBar">
+  <span id="statusText">Listo. Configura tu servidor Traccar para ver el Sinotrack ST-907L en vivo.</span>
+  <span id="lastSync"></span>
+</div>
+
+<div class="layout">
+  <aside class="sidebar">
+    <div class="search-box">
+      <input type="text" id="searchInput" oninput="onSearchChange(this.value)" placeholder="Buscar unidad, IMEI o propietario..." />
+    </div>
+    <div class="section-title"><span data-i18n="activeUnits">Unidades Activas</span> (<span id="unitCount">0</span>)</div>
+    <div id="deviceList"></div>
+
+    <div class="controls-box" id="selectedPanel">
+      <div class="info-grid">
+        <div class="stat"><span data-i18n="lblSpeed">Velocidad</span><strong id="stSpeed">0 km/h</strong></div>
+        <div class="stat"><span data-i18n="lblIgnition">Ignición / ACC</span><strong id="stIgn">-</strong></div>
+        <div class="stat"><span data-i18n="lblProtocol">Protocolo</span><strong id="stProto">-</strong></div>
+        <div class="stat"><span data-i18n="lblBattery">Batería</span><strong id="stBat">-</strong></div>
+        <div class="stat"><span data-i18n="lblOdometer">Odómetro total</span><strong id="stOdo">-</strong></div>
+        <div class="stat"><span>ICCID</span><strong id="stIccid">-</strong></div>
+        <div class="stat full"><span data-i18n="lblLastLink">Último enlace / Coordenadas</span><strong id="stLink">-</strong></div>
+        <div class="stat full"><span data-i18n="lblAssignment">Asignación / Propietario</span><strong id="stOwner">-</strong></div>
+      </div>
+      <div class="control-grid">
+        <button class="danger" id="btnStop" onclick="sendCommand('engineStop')" data-i18n="btnStopEngine">🛑 Apagar Motor</button>
+        <button class="success" id="btnResume" onclick="sendCommand('engineResume')" data-i18n="btnRestoreEngine">🔑 Restaurar</button>
+        <button onclick="openEditAssignmentModal()" data-i18n="btnEditOwner">👤 Asignación</button>
+        <button class="primary" onclick="centerSelected()" data-i18n="btnCenter">🎯 Centrar</button>
+      </div>
+    </div>
+    <div class="footer-credit" onclick="openModal('aboutModal')" title="Acerca de / Créditos">
+      <div>created by RAFC 2026</div>
+      <div data-i18n="footerSub">Interfaz BeeGPS • Compatible con Traccar API REST</div>
+    </div>
+  </aside>
+
+  <div id="map">
+    <div class="speed-legend" id="speedLegend">
+      <h4 data-i18n="legendTitle">Velocidad por tramo</h4>
+      <div id="speedLegendRows"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Acerca de / Créditos -->
+<div class="modal-backdrop" id="aboutModal">
+  <div class="modal">
+    <h3 data-i18n="aboutTitle">ℹ️ Acerca de BeeGPS</h3>
+    <div class="about-box">
+      <p><strong data-i18n="aboutAuthorLabel">Autoría:</strong> <span data-i18n="aboutAuthorText">BeeGPS — Interfaz de monitoreo GPS desarrollada por RAFC (2026).</span></p>
+      <p><strong data-i18n="aboutBackendLabel">Backend / Enlace:</strong> <span data-i18n="aboutBackendText">Compatible con Traccar API REST (servidor configurable; no afiliado ni confundible con la marca Traccar).</span></p>
+      <p><strong data-i18n="aboutMapsLabel">Mapas y librerías:</strong> <span data-i18n="aboutMapsText">Leaflet para visualización cartográfica y proveedores de teselas según configuración.</span></p>
+      <p><strong data-i18n="aboutNoticeLabel">Nota operativa:</strong> <span data-i18n="aboutNoticeText">Para uso continuo o clientes, utiliza un VPS propio con Traccar en lugar del servidor demo público.</span></p>
+    </div>
+    <div class="modal-actions">
+      <button class="primary" onclick="closeModal('aboutModal')" data-i18n="btnClose">Cerrar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Agregar / Editar GPS -->
+<div class="modal-backdrop" id="addModal">
+  <div class="modal">
+    <h3 id="addModalTitle">Agregar Dispositivo a BeeGPS</h3>
+    <div class="field">
+      <label data-i18n="lblVehicleName">Nombre del Vehículo</label>
+      <input type="text" id="newName" placeholder="Ej. Sinotrack 907L" />
+    </div>
+    <div class="field">
+      <label>IMEI / ID del Equipo</label>
+      <input type="text" id="newImei" placeholder="Ej. 9176460881" />
+    </div>
+    <div class="field">
+      <label data-i18n="lblProtocol">Protocolo</label>
+      <select id="newModel">
+        <option value="Tianqin">Tianqin</option>
+        <option value="Sinotrack ST-907L (H02)">Sinotrack ST-907L / ST-901 (H02)</option>
+        <option value="Coban GPS-303 / 103 (GPS103)">Coban GPS-303 / 103 (GPS103)</option>
+        <option value="Concox GT06N / JC400 (GT06)">Concox GT06N / CRX1 (GT06)</option>
+        <option value="Teltonika FMB920 (Codec8)">Teltonika FMB920 / FMB120 (Codec8)</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>ICCID (opcional)</label>
+      <input type="text" id="newIccid" placeholder="Ej. 89010210820142365394" />
+    </div>
+    <div class="field">
+      <label data-i18n="lblOwner">Propietario / Conductor</label>
+      <input type="text" id="newOwner" placeholder="Ej. Juan Pérez" />
+    </div>
+    <div class="field">
+      <label data-i18n="lblPhone">Teléfono</label>
+      <input type="text" id="newPhone" placeholder="Ej. 809-000-0000" />
+    </div>
+    <div class="field">
+      <label data-i18n="lblPlate">Placa / Ruta</label>
+      <input type="text" id="newPlate" placeholder="Ej. G123456 • Ruta Norte" />
+    </div>
+    <div class="modal-actions">
+      <button onclick="closeModal('addModal')" data-i18n="btnCancel">Cancelar</button>
+      <button class="primary" onclick="addDevice()" data-i18n="btnSaveGps">Guardar GPS</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Asignación Rápida -->
+<div class="modal-backdrop" id="assignModal">
+  <div class="modal">
+    <h3 data-i18n="btnEditOwner">Asignación / Propietario</h3>
+    <div class="field">
+      <label data-i18n="lblOwner">Propietario / Conductor</label>
+      <input type="text" id="editOwner" />
+    </div>
+    <div class="field">
+      <label data-i18n="lblPhone">Teléfono</label>
+      <input type="text" id="editPhone" />
+    </div>
+    <div class="field">
+      <label data-i18n="lblPlate">Placa / Ruta</label>
+      <input type="text" id="editPlate" />
+    </div>
+    <div class="field">
+      <label>ICCID</label>
+      <input type="text" id="editIccid" />
+    </div>
+    <div class="field">
+      <label data-i18n="lblNotes">Notas</label>
+      <textarea id="editNotes" rows="2"></textarea>
+    </div>
+    <div class="modal-actions">
+      <button onclick="closeModal('assignModal')" data-i18n="btnCancel">Cancelar</button>
+      <button class="primary" onclick="saveAssignment()" data-i18n="btnSave">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Servidor -->
+<div class="modal-backdrop" id="serverModal">
+  <div class="modal">
+    <h3>BeeGPS — <span data-i18n="btnServer">Servidor</span></h3>
+    <div class="field">
+      <label data-i18n="lblMode">Modo de Operación</label>
+      <select id="connMode">
+        <option value="api">Servidor Real (Traccar API REST)</option>
+        <option value="sim">Simulador Local</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>URL del Servidor (HTTPS)</label>
+      <input type="text" id="srvUrl" placeholder="https://demo.traccar.org" />
+    </div>
+    <div class="field">
+      <label>URL Proxy CORS (opcional)</label>
+      <input type="text" id="srvProxyUrl" placeholder="https://tu-worker.tu-subdominio.workers.dev" />
+      <div class="hint">Si te da error CORS en WebIntoApp o navegador, pega aquí la URL de tu Cloudflare Worker o proxy. Déjalo vacío si tu VPS ya tiene CORS habilitado.</div>
+    </div>
+    <div class="field">
+      <label data-i18n="lblInterval">Intervalo de actualización (segundos)</label>
+      <select id="srvInterval" onchange="toggleCustomInterval()">
+        <option value="3">3 s</option>
+        <option value="5">5 s</option>
+        <option value="10" selected>10 s</option>
+        <option value="15">15 s</option>
+        <option value="30">30 s</option>
+        <option value="60">60 s</option>
+        <option value="custom">Personalizado / Custom</option>
+      </select>
+      <input type="number" id="srvIntervalCustom" min="2" max="3600" placeholder="Segundos (ej. 20)" style="display:none;margin-top:6px;" />
+    </div>
+    <div class="field">
+      <label data-i18n="lblUser">Usuario / Correo de Traccar</label>
+      <input type="text" id="srvUser" placeholder="correo@ejemplo.com" />
+    </div>
+    <div class="field">
+      <label data-i18n="lblPass">Contraseña</label>
+      <input type="password" id="srvPass" placeholder="••••••••" />
+    </div>
+    <div class="field">
+      <label><input type="checkbox" id="fbSyncEnabled" style="width:auto;margin-right:6px;" /> <span data-i18n="lblFirebaseSync">Sincronizar metadatos/geocercas con Firebase (opcional)</span></label>
+      <div class="hint" data-i18n="hintFirebase">Si configuras window.BEEGpsFirebaseConfig con tu proyecto Firebase, guarda asignaciones y geocercas sin saturar el mapa.</div>
+    </div>
+    <div class="modal-actions">
+      <button onclick="closeModal('serverModal')" data-i18n="btnClose">Cerrar</button>
+      <button class="primary" onclick="saveServerConfig()" data-i18n="btnApply">Aplicar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Historial -->
+<div class="modal-backdrop" id="historyModal">
+  <div class="modal">
+    <h3 data-i18n="btnHistory">📜 Historial</h3>
+    <div class="field">
+      <label data-i18n="lblUnit">Unidad</label>
+      <input type="text" id="histDeviceName" readonly />
+    </div>
+    <div class="field">
+      <label data-i18n="lblFrom">Desde</label>
+      <input type="datetime-local" id="histFrom" />
+    </div>
+    <div class="field">
+      <label data-i18n="lblTo">Hasta</label>
+      <input type="datetime-local" id="histTo" />
+    </div>
+    <div class="field">
+      <label><input type="checkbox" id="histColorBySpeed" checked style="width:auto;margin-right:6px;" /> <span data-i18n="lblColorBySpeed">Colorear cada tramo según su velocidad</span></label>
+    </div>
+    <div id="histSummary" class="hint" style="margin-bottom:8px;"></div>
+    <div class="modal-actions">
+      <button onclick="clearHistoryOverlay()" data-i18n="btnRemoveMap">Quitar del mapa</button>
+      <button onclick="closeModal('historyModal')" data-i18n="btnClose">Cerrar</button>
+      <button class="primary" onclick="loadHistory()" data-i18n="btnLoadHistory">Ver Trayectoria</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Velocidades -->
+<div class="modal-backdrop" id="speedModal">
+  <div class="modal">
+    <h3 data-i18n="btnSpeeds">🎨 Velocidades</h3>
+    <div id="speedRangesEditor"></div>
+    <div class="modal-actions" style="justify-content:space-between;">
+      <button class="success" onclick="addSpeedRangeRow()">+ Rango</button>
+      <button onclick="resetDefaultSpeedRanges()" data-i18n="btnReset">Restaurar</button>
+    </div>
+    <div class="modal-actions">
+      <button onclick="closeModal('speedModal')" data-i18n="btnClose">Cerrar</button>
+      <button class="primary" onclick="saveSpeedRangesFromUI()" data-i18n="btnSaveRepaint">Guardar y repintar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Geocercas -->
+<div class="modal-backdrop" id="geofenceModal">
+  <div class="modal">
+    <h3 data-i18n="btnGeofences">⭕ Geocercas</h3>
+    <div class="field">
+      <label data-i18n="lblName">Nombre</label>
+      <input type="text" id="geoName" placeholder="Ej. Casa / Taller" />
+    </div>
+    <div class="field">
+      <label data-i18n="lblRadius">Radio (metros)</label>
+      <input type="number" id="geoRadius" value="200" min="30" max="50000" />
+    </div>
+    <div class="field">
+      <label data-i18n="lblRule">Alerta</label>
+      <select id="geoRule">
+        <option value="exit">Salir / Exit</option>
+        <option value="enter">Entrar / Enter</option>
+        <option value="both">Entrar y Salir / Both</option>
+      </select>
+    </div>
+    <div class="hint" id="geoPickedHint"></div>
+    <div class="modal-actions" style="justify-content:space-between;margin-bottom:10px;">
+      <button class="warning" onclick="startMapPickForGeofence()">📍 Mapa</button>
+      <button class="primary" onclick="createGeofenceFromGPS()" data-i18n="btnSave">Guardar</button>
+    </div>
+    <div id="geofenceList"></div>
+    <div class="modal-actions"><button onclick="closeModal('geofenceModal')" data-i18n="btnClose">Cerrar</button></div>
+  </div>
+</div>
+
+<!-- Modal Alarmas -->
+<div class="modal-backdrop" id="alarmModal">
+  <div class="modal">
+    <h3 data-i18n="btnAlarms">🔔 Alarmas</h3>
+    <div class="field">
+      <label><input type="checkbox" id="alarmEnabled" style="width:auto;margin-right:6px;" /> <span data-i18n="lblAlarmSound">Activar alertas y sonido</span></label>
+    </div>
+    <div class="field">
+      <label data-i18n="lblMaxSpeed">Exceso de velocidad (km/h, 0 = off)</label>
+      <input type="number" id="alarmMaxSpeed" value="80" min="0" max="250" />
+    </div>
+    <div id="alarmLogList" style="max-height:170px;overflow-y:auto;"></div>
+    <div class="modal-actions">
+      <button onclick="clearAlarmLog()" data-i18n="btnClear">Limpiar</button>
+      <button class="warning" onclick="triggerAlarm(t('alarmTest'))" data-i18n="btnTestSound">Probar sonido</button>
+      <button onclick="closeModal('alarmModal')" data-i18n="btnClose">Cerrar</button>
+      <button class="primary" onclick="saveAlarmSettings()" data-i18n="btnSave">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+  const I18N = {
+    es: {
+      btnHistory: '📜 Historial', btnSpeeds: '🎨 Velocidades', btnGeofences: '⭕ Geocercas',
+      btnAlarms: '🔔 Alarmas', btnAddGps: '+ GPS', btnServer: 'Servidor', btnAbout: 'ℹ️ Acerca de', btnSilence: 'Silenciar',
+      footerSub: 'Interfaz BeeGPS • Compatible con Traccar API REST',
+      aboutTitle: 'ℹ️ Acerca de BeeGPS',
+      aboutAuthorLabel: 'Autoría:', aboutAuthorText: 'BeeGPS — Interfaz de monitoreo GPS desarrollada por RAFC (2026).',
+      aboutBackendLabel: 'Backend / Enlace:', aboutBackendText: 'Compatible con Traccar API REST (servidor configurable; no afiliado ni confundible con la marca Traccar).',
+      aboutMapsLabel: 'Mapas y librerías:', aboutMapsText: 'Leaflet para visualización cartográfica y proveedores de teselas según configuración.',
+      aboutNoticeLabel: 'Nota operativa:', aboutNoticeText: 'Para uso continuo o clientes, utiliza un VPS propio con Traccar en lugar del servidor demo público.',
+      activeUnits: 'Unidades Activas', lblSpeed: 'Velocidad', lblIgnition: 'Ignición / ACC',
+      lblProtocol: 'Protocolo', lblBattery: 'Batería', lblOdometer: 'Odómetro total',
+      lblLastLink: 'Último enlace / Coordenadas', lblAssignment: 'Asignación / Propietario',
+      btnStopEngine: '🛑 Apagar Motor', btnRestoreEngine: '🔑 Restaurar', btnEditOwner: '👤 Asignación',
+      btnCenter: '🎯 Centrar', legendTitle: 'Velocidad por tramo', lblVehicleName: 'Nombre del Vehículo',
+      lblOwner: 'Propietario / Conductor', lblPhone: 'Teléfono', lblPlate: 'Placa / Ruta', lblNotes: 'Notas',
+      btnCancel: 'Cancelar', btnSaveGps: 'Guardar GPS', btnSave: 'Guardar', btnClose: 'Cerrar',
+      btnApply: 'Aplicar', lblMode: 'Modo de Operación', lblInterval: 'Intervalo de actualización (segundos)',
+      lblUser: 'Usuario / Correo de Traccar', lblPass: 'Contraseña',
+      lblFirebaseSync: 'Sincronizar metadatos/geocercas con Firebase (opcional)',
+      hintFirebase: 'Si defines window.BEEGpsFirebaseConfig, guarda asignaciones y geocercas sin saturar el mapa.',
+      lblUnit: 'Unidad', lblFrom: 'Desde', lblTo: 'Hasta', lblColorBySpeed: 'Colorear cada tramo según su velocidad',
+      btnRemoveMap: 'Quitar del mapa', btnLoadHistory: 'Ver Trayectoria', btnReset: 'Restaurar',
+      btnSaveRepaint: 'Guardar y repintar', lblName: 'Nombre', lblRadius: 'Radio (metros)',
+      lblRule: 'Alerta', lblAlarmSound: 'Activar alertas y sonido', lblMaxSpeed: 'Exceso de velocidad (km/h, 0 = off)',
+      btnClear: 'Limpiar', btnTestSound: 'Probar sonido', alarmTest: 'Prueba de alarma sonora de BeeGPS.',
+      searchPlaceholder: 'Buscar unidad, IMEI o propietario...',
+      statusReady: 'Listo. Configura tu servidor Traccar para ver el Sinotrack ST-907L en vivo.',
+      ignOn: 'Encendido 🟢', ignOff: 'Apagado 🔴', noUnit: 'Sin unidad', noFix: 'Sin fix',
+      modeApi: 'Servidor en Vivo', modeSim: 'Modo Simulador',
+      confirmStop: '¿Seguro que deseas APAGAR / CORTAR el motor de "{name}"?',
+      confirmResume: '¿Seguro que deseas RESTAURAR / ENCENDER el motor de "{name}"?',
+      cmdSending: 'Enviando comando {cmd} a {name}...',
+      cmdOk: 'Comando "{cmd}" enviado a {name} correctamente.',
+      cmdSimOk: 'Simulador: "{cmd}" aplicado a {name}.',
+      cmdErr: 'Error al enviar comando "{cmd}"'
+    },
+    en: {
+      btnHistory: '📜 History', btnSpeeds: '🎨 Speeds', btnGeofences: '⭕ Geofences',
+      btnAlarms: '🔔 Alarms', btnAddGps: '+ GPS', btnServer: 'Server', btnAbout: 'ℹ️ About', btnSilence: 'Mute',
+      footerSub: 'BeeGPS Frontend • Compatible with Traccar API REST',
+      aboutTitle: 'ℹ️ About BeeGPS',
+      aboutAuthorLabel: 'Authorship:', aboutAuthorText: 'BeeGPS — GPS monitoring frontend developed by RAFC (2026).',
+      aboutBackendLabel: 'Backend / Link:', aboutBackendText: 'Compatible with Traccar API REST (configurable server; not affiliated with or confused with the Traccar brand).',
+      aboutMapsLabel: 'Maps & libraries:', aboutMapsText: 'Leaflet for mapping and tile providers as configured.',
+      aboutNoticeLabel: 'Operational note:', aboutNoticeText: 'For continuous use or clients, use your own Traccar VPS instead of the public demo server.',
+      activeUnits: 'Active Units', lblSpeed: 'Speed', lblIgnition: 'Ignition / ACC',
+      lblProtocol: 'Protocol', lblBattery: 'Battery', lblOdometer: 'Total odometer',
+      lblLastLink: 'Last link / Coordinates', lblAssignment: 'Assignment / Owner',
+      btnStopEngine: '🛑 Stop Engine', btnRestoreEngine: '🔑 Restore', btnEditOwner: '👤 Assignment',
+      btnCenter: '🎯 Center', legendTitle: 'Speed by segment', lblVehicleName: 'Vehicle Name',
+      lblOwner: 'Owner / Driver', lblPhone: 'Phone', lblPlate: 'Plate / Route', lblNotes: 'Notes',
+      btnCancel: 'Cancel', btnSaveGps: 'Save GPS', btnSave: 'Save', btnClose: 'Close',
+      btnApply: 'Apply', lblMode: 'Connection Mode', lblInterval: 'Refresh interval (seconds)',
+      lblUser: 'Traccar User / Email', lblPass: 'Password',
+      lblFirebaseSync: 'Sync metadata/geofences with Firebase (optional)',
+      hintFirebase: 'If window.BEEGpsFirebaseConfig is set, saves assignments and geofences without overloading the map.',
+      lblUnit: 'Unit', lblFrom: 'From', lblTo: 'To', lblColorBySpeed: 'Color each segment by speed',
+      btnRemoveMap: 'Remove from map', btnLoadHistory: 'Load Route', btnReset: 'Reset',
+      btnSaveRepaint: 'Save & repaint', lblName: 'Name', lblRadius: 'Radius (meters)',
+      lblRule: 'Alert', lblAlarmSound: 'Enable alerts & sound', lblMaxSpeed: 'Speed limit (km/h, 0 = off)',
+      btnClear: 'Clear', btnTestSound: 'Test sound', alarmTest: 'BeeGPS sound alarm test.',
+      searchPlaceholder: 'Search unit, IMEI, or owner...',
+      statusReady: 'Ready. Configure your Traccar server to view Sinotrack ST-907L live.',
+      ignOn: 'On 🟢', ignOff: 'Off 🔴', noUnit: 'No unit', noFix: 'No fix',
+      modeApi: 'Live Server', modeSim: 'Simulator Mode',
+      confirmStop: 'Are you sure you want to STOP the engine for "{name}"?',
+      confirmResume: 'Are you sure you want to RESTORE the engine for "{name}"?',
+      cmdSending: 'Sending {cmd} command to {name}...',
+      cmdOk: 'Command "{cmd}" sent to {name} successfully.',
+      cmdSimOk: 'Simulator: "{cmd}" applied to {name}.',
+      cmdErr: 'Error sending command "{cmd}"'
+    }
+  };
+
+  let currentLang = localStorage.getItem('beegps_lang') || 'es';
+  function t(key) { return (I18N[currentLang] && I18N[currentLang][key]) || I18N.es[key] || key; }
+
+  function applyTranslations() {
+    document.documentElement.lang = currentLang;
+    document.querySelectorAll('[data-i18n]').forEach(el => {
+      const k = el.getAttribute('data-i18n');
+      if (I18N[currentLang][k]) el.textContent = I18N[currentLang][k];
+    });
+    document.getElementById('searchInput').placeholder = t('searchPlaceholder');
+    document.getElementById('modeBadge').textContent = config.mode === 'sim' ? t('modeSim') : t('modeApi');
+    renderDevices();
+    updateSelectedPanel();
+  }
+
+  function setLanguage(lang) {
+    currentLang = lang === 'en' ? 'en' : 'es';
+    localStorage.setItem('beegps_lang', currentLang);
+    document.getElementById('langSelector').value = currentLang;
+    applyTranslations();
+  }
+
+  const DEFAULT_CONFIG = {
+    mode: 'api',
+    url: 'https://demo.traccar.org',
+    proxyUrl: '',
+    user: '',
+    pass: '',
+    intervalSec: 10,
+    firebaseSync: false
+  };
+  const DEFAULT_SPEED_RANGES = [
+    { min: 0, max: 40, color: '#16a34a' },
+    { min: 41, max: 60, color: '#2563eb' },
+    { min: 61, max: 80, color: '#d97706' },
+    { min: 81, max: 100, color: '#ea580c' },
+    { min: 101, max: null, color: '#dc2626' }
+  ];
+
+  let devices = JSON.parse(localStorage.getItem('beegps_devices')) || [];
+  let assignments = JSON.parse(localStorage.getItem('beegps_assignments')) || {};
+  let selectedId = devices[0]?.id || null;
+  let config = { ...DEFAULT_CONFIG, ...(JSON.parse(localStorage.getItem('beegps_config')) || {}) };
+  let speedRanges = JSON.parse(localStorage.getItem('beegps_speed_ranges')) || DEFAULT_SPEED_RANGES.map(r => ({ ...r }));
+  let geofences = JSON.parse(localStorage.getItem('beegps_geofences')) || [];
+  let alarmSettings = { enabled: true, maxSpeed: 80, ...(JSON.parse(localStorage.getItem('beegps_alarm_settings')) || {}) };
+  let alarmLogs = JSON.parse(localStorage.getItem('beegps_alarm_logs')) || [];
+  let localHistory = JSON.parse(localStorage.getItem('beegps_local_history')) || {};
+
+  const PAGE_SIZE = 30;
+  let devicePage = 0;
+  let searchQuery = '';
+
+  let markers = {};
+  let polylines = {};
+  let routeHistory = {};
+  let historyLayer = null;
+  let lastHistoryPoints = null;
+  let geofenceLayers = {};
+  let geofenceState = {};
+  let currentMapKey = localStorage.getItem('beegps_map_layer') || 'google_streets';
+  let syncTimer = null;
+  let hasCenteredOnRealFix = false;
+  let pickingGeofence = false;
+  let pickedCoords = null;
+  let audioCtx = null;
+  let alarmBeepInterval = null;
+  let lastSpeedAlarmTime = {};
+
+  const baseLayers = {
+    google_streets: L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', { attribution: '&copy; Google Maps', maxZoom: 20 }),
+    google_hybrid: L.tileLayer('https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', { attribution: '&copy; Google Maps', maxZoom: 20 }),
+    esri_streets: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { attribution: 'Tiles &copy; Esri', maxZoom: 19 }),
+    esri_sat: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { attribution: 'Tiles &copy; Esri', maxZoom: 19 })
+  };
+  if (!baseLayers[currentMapKey]) currentMapKey = 'google_streets';
+
+  const initialLat = typeof devices[0]?.lat === 'number' ? devices[0].lat : 19.192945;
+  const initialLng = typeof devices[0]?.lng === 'number' ? devices[0].lng : -70.32482;
+
+  const map = L.map('map', { center: [initialLat, initialLng], zoom: 12, layers: [baseLayers[currentMapKey]] });
+  map.on('click', (e) => {
+    if (!pickingGeofence) return;
+    pickingGeofence = false;
+    pickedCoords = { lat: e.latlng.lat, lng: e.latlng.lng };
+    document.getElementById('geoPickedHint').textContent = `${pickedCoords.lat.toFixed(5)}, ${pickedCoords.lng.toFixed(5)}`;
+    openModal('geofenceModal');
+  });
+
+  async function syncFirebaseMetadata() {
+    const fb = window.BEEGpsFirebaseConfig;
+    if (!config.firebaseSync || !fb || !fb.databaseURL) return;
+    try {
+      const payload = { updatedAt: Date.now(), assignments, geofences };
+      await fetch(`${fb.databaseURL.replace(/\/+$/, '')}/beegps/meta.json`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+    } catch (e) {}
+  }
+
+  function setStatus(msg, type = '') {
+    const bar = document.getElementById('statusBar');
+    bar.className = 'status-bar' + (type ? ' ' + type : '');
+    document.getElementById('statusText').textContent = msg;
+    document.getElementById('lastSync').textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  }
+
+  function getAuthHeader() {
+    if (!config.user && !config.pass) return '';
+    return 'Basic ' + btoa(unescape(encodeURIComponent(`${config.user}:${config.pass}`)));
+  }
+  function normalizeServerUrl(rawUrl) {
+    let clean = (rawUrl || '').trim().replace(/\/+$/, '');
+    if (!clean) return '';
+    if (window.location.protocol === 'https:' && clean.startsWith('http://')) clean = 'https://' + clean.slice(7);
+    return clean;
+  }
+
+  function buildApiUrl(path) {
+    const cleanPath = path.startsWith('/') ? path : '/' + path;
+    const proxy = normalizeServerUrl(config.proxyUrl);
+    const target = normalizeServerUrl(config.url);
+    if (!target) return cleanPath;
+    if (proxy) {
+      if (proxy.includes('workers.dev') && !proxy.includes('/api-proxy')) {
+        const sep = proxy.includes('?') ? '&' : '?';
+        return `${proxy}${sep}url=${encodeURIComponent(target + cleanPath)}`;
+      }
+      return `${proxy}/api-proxy?target=${encodeURIComponent(target)}&path=${encodeURIComponent(cleanPath)}`;
+    }
+    return `${target}${cleanPath}`;
+  }
+
+  function distanceMeters(lat1, lon1, lat2, lon2) {
+    const R = 6371000, toRad = d => d * Math.PI / 180;
+    const dLat = toRad(lat2 - lat1), dLon = toRad(lon2 - lon1);
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function formatAge(isoOrMs) {
+    if (!isoOrMs) return '-';
+    const tVal = new Date(isoOrMs).getTime();
+    if (Number.isNaN(tVal)) return '-';
+    const mins = Math.max(0, Math.floor((Date.now() - tVal) / 60000));
+    if (mins < 60) return `${mins}m`;
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 48) return `${hrs}h`;
+    return `${Math.floor(hrs / 24)}d`;
+  }
+
+  function getAssignKey(dev) { return String(dev.uniqueId || dev.id); }
+
+  function openAddModal() {
+    document.getElementById('newName').value = '';
+    document.getElementById('newImei').value = '';
+    document.getElementById('newIccid').value = '';
+    document.getElementById('newOwner').value = '';
+    document.getElementById('newPhone').value = '';
+    document.getElementById('newPlate').value = '';
+    openModal('addModal');
+  }
+
+  function openEditAssignmentModal() {
+    const dev = devices.find(d => String(d.id) === String(selectedId));
+    if (!dev) return alert(t('noUnit'));
+    const key = getAssignKey(dev);
+    const info = assignments[key] || {};
+    document.getElementById('editOwner').value = info.owner || '';
+    document.getElementById('editPhone').value = info.phone || '';
+    document.getElementById('editPlate').value = info.plate || '';
+    document.getElementById('editIccid').value = info.iccid || dev.iccid || '';
+    document.getElementById('editNotes').value = info.notes || '';
+    openModal('assignModal');
+  }
+
+  function saveAssignment() {
+    const dev = devices.find(d => String(d.id) === String(selectedId));
+    if (!dev) return;
+    const key = getAssignKey(dev);
+    assignments[key] = {
+      owner: document.getElementById('editOwner').value.trim(),
+      phone: document.getElementById('editPhone').value.trim(),
+      plate: document.getElementById('editPlate').value.trim(),
+      iccid: document.getElementById('editIccid').value.trim(),
+      notes: document.getElementById('editNotes').value.trim()
+    };
+    dev.iccid = assignments[key].iccid;
+    localStorage.setItem('beegps_assignments', JSON.stringify(assignments));
+    localStorage.setItem('beegps_devices', JSON.stringify(devices));
+    syncFirebaseMetadata();
+    closeModal('assignModal');
+    renderDevices();
+    updateSelectedPanel();
+  }
+
+  function onSearchChange(val) { searchQuery = val.trim().toLowerCase(); devicePage = 0; renderDevices(); }
+
+  function getFilteredDevices() {
+    if (!searchQuery) return devices;
+    return devices.filter(d => {
+      const info = assignments[getAssignKey(d)] || {};
+      return [d.name, d.uniqueId, d.id, info.owner, info.plate, info.phone]
+        .some(v => String(v || '').toLowerCase().includes(searchQuery));
+    });
+  }
+
+  function renderDevices() {
+    const list = document.getElementById('deviceList');
+    const filtered = getFilteredDevices();
+    const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+    if (devicePage >= totalPages) devicePage = totalPages - 1;
+    const slice = filtered.slice(devicePage * PAGE_SIZE, (devicePage + 1) * PAGE_SIZE);
+    document.getElementById('unitCount').textContent = devices.length;
+
+    const activeIds = new Set(devices.map(d => String(d.id)));
+    Object.keys(markers).forEach(id => { if (!activeIds.has(id)) { map.removeLayer(markers[id]); delete markers[id]; } });
+    Object.keys(polylines).forEach(id => { if (id !== String(selectedId) || !activeIds.has(id)) { map.removeLayer(polylines[id]); delete polylines[id]; } });
+
+    list.innerHTML = '';
+    if (devices.length === 0) {
+      list.innerHTML = `<div class="empty-state">${t('statusReady')}</div>`;
+      updateSelectedPanel();
+      return;
+    }
+
+    if (!devices.some(d => String(d.id) === String(selectedId))) selectedId = devices[0].id;
+
+    slice.forEach(dev => {
+      const isSelected = String(dev.id) === String(selectedId);
+      const hasCoords = typeof dev.lat === 'number' && typeof dev.lng === 'number';
+      const info = assignments[getAssignKey(dev)] || {};
+      const card = document.createElement('div');
+      card.className = 'device-card' + (isSelected ? ' active' : '');
+      card.onclick = () => selectDevice(dev.id);
+      card.innerHTML = `
+        <div class="device-top">
+          <span class="device-name"><span class="status-dot ${dev.online ? 'online' : 'offline'}"></span>${dev.name}</span>
+          <strong>${dev.speed ?? 0} km/h</strong>
+        </div>
+        <div class="device-meta">
+          <span>ID: ${dev.uniqueId || dev.id}</span>
+          <span>${hasCoords ? 'GPS OK' : t('noFix')}</span>
+          <button class="del-btn" onclick="event.stopPropagation(); removeDevice('${dev.id}')">✕</button>
+        </div>
+        ${(info.owner || info.plate) ? `<div class="device-owner">${info.owner || ''}${info.owner && info.plate ? ' • ' : ''}${info.plate || ''}</div>` : ''}
+      `;
+      list.appendChild(card);
+
+      if (hasCoords) {
+        recordLocalPoint(dev);
+        checkAlarmsForDevice(dev);
+        if (!markers[dev.id]) markers[dev.id] = L.marker([dev.lat, dev.lng]).addTo(map);
+        else markers[dev.id].setLatLng([dev.lat, dev.lng]);
+        markers[dev.id].bindPopup(`<strong>${dev.name}</strong><br>${info.owner || ''}<br>${dev.lat.toFixed(5)}, ${dev.lng.toFixed(5)}`);
+
+        if (isSelected) {
+          routeHistory[dev.id] = routeHistory[dev.id] || [];
+          const prev = routeHistory[dev.id][routeHistory[dev.id].length - 1];
+          if (!prev || prev[0] !== dev.lat || prev[1] !== dev.lng) routeHistory[dev.id].push([dev.lat, dev.lng]);
+          if (!polylines[dev.id]) polylines[dev.id] = L.polyline(routeHistory[dev.id], { color: '#2563eb', weight: 4 }).addTo(map);
+          else polylines[dev.id].setLatLngs(routeHistory[dev.id]);
+        }
+      }
+    });
+
+    if (totalPages > 1) {
+      const pager = document.createElement('div');
+      pager.className = 'pager';
+      pager.innerHTML = `<button onclick="devicePage=Math.max(0,devicePage-1);renderDevices()">◀</button><span>${devicePage + 1}/${totalPages}</span><button onclick="devicePage=Math.min(${totalPages - 1},devicePage+1);renderDevices()">▶</button>`;
+      list.appendChild(pager);
+    }
+    updateSelectedPanel();
+  }
+
+  function removeDevice(id) {
+    devices = devices.filter(d => String(d.id) !== String(id));
+    localStorage.setItem('beegps_devices', JSON.stringify(devices));
+    if (String(selectedId) === String(id)) selectedId = devices[0]?.id || null;
+    renderDevices();
+  }
+  function selectDevice(id) { selectedId = id; renderDevices(); centerSelected(); }
+
+  function updateSelectedPanel() {
+    const dev = devices.find(d => String(d.id) === String(selectedId));
+    if (!dev) {
+      ['stSpeed', 'stProto', 'stBat', 'stOdo', 'stIccid', 'stLink', 'stOwner'].forEach(id => document.getElementById(id).textContent = '-');
+      document.getElementById('stIgn').textContent = t('noUnit');
+      return;
+    }
+    const info = assignments[getAssignKey(dev)] || {};
+    const coords = (typeof dev.lat === 'number' && typeof dev.lng === 'number') ? `${dev.lat.toFixed(5)}, ${dev.lng.toFixed(5)}` : t('noFix');
+    document.getElementById('stSpeed').textContent = (dev.speed ?? 0) + ' km/h';
+    document.getElementById('stIgn').textContent = dev.ignition ? t('ignOn') : t('ignOff');
+    document.getElementById('stProto').textContent = dev.model || 'Tianqin';
+    document.getElementById('stBat').textContent = (dev.battery !== undefined && dev.battery !== null && dev.battery !== '-') ? dev.battery + '%' : '-';
+    document.getElementById('stOdo').textContent = typeof dev.odometerKm === 'number' ? dev.odometerKm.toFixed(1) + ' km' : '-';
+    document.getElementById('stIccid').textContent = info.iccid || dev.iccid || '-';
+    document.getElementById('stLink').textContent = `${formatAge(dev.lastUpdate)} • ${coords}`;
+    document.getElementById('stOwner').textContent = [info.owner, info.plate, info.phone].filter(Boolean).join(' • ') || '-';
+  }
+
+  function centerSelected() {
+    const dev = devices.find(d => String(d.id) === String(selectedId));
+    if (dev && typeof dev.lat === 'number' && typeof dev.lng === 'number') map.setView([dev.lat, dev.lng], 15);
+  }
+
+  async function addDevice() {
+    const name = document.getElementById('newName').value.trim();
+    const uniqueId = document.getElementById('newImei').value.trim();
+    const model = document.getElementById('newModel').value;
+    const iccid = document.getElementById('newIccid').value.trim();
+    const owner = document.getElementById('newOwner').value.trim();
+    const phone = document.getElementById('newPhone').value.trim();
+    const plate = document.getElementById('newPlate').value.trim();
+    if (!name || !uniqueId) return alert('IMEI / Name required.');
+
+    let deviceId = uniqueId;
+    const baseUrl = normalizeServerUrl(config.url);
+    if (config.mode === 'api' && baseUrl) {
+      try {
+        const res = await fetch(buildApiUrl('/api/devices'), {
+          method: 'POST',
+          headers: Object.assign({ 'Content-Type': 'application/json' }, getAuthHeader() ? { 'Authorization': getAuthHeader() } : {}),
+          body: JSON.stringify({ name, uniqueId, model })
+        });
+        if (res.ok) deviceId = (await res.json()).id;
+      } catch (e) {}
+    }
+
+    assignments[uniqueId] = { owner, phone, plate, iccid, notes: '' };
+    localStorage.setItem('beegps_assignments', JSON.stringify(assignments));
+
+    const c = map.getCenter();
+    devices.push({
+      id: deviceId, uniqueId, name, model, iccid,
+      lat: config.mode === 'sim' ? c.lat : null, lng: config.mode === 'sim' ? c.lng : null,
+      speed: 0, ignition: false, battery: config.mode === 'sim' ? 100 : '-', odometerKm: null, lastUpdate: null,
+      online: config.mode === 'sim'
+    });
+    localStorage.setItem('beegps_devices', JSON.stringify(devices));
+    syncFirebaseMetadata();
+    selectedId = deviceId;
+    closeModal('addModal');
+    renderDevices();
+    if (config.mode === 'api') syncWithTraccar();
+  }
+
+  async function sendCommand(type) {
+    const dev = devices.find(d => String(d.id) === String(selectedId));
+    if (!dev) return alert(t('noUnit'));
+
+    const isStop = type === 'engineStop';
+    const cmdLabel = isStop ? 'Apagar Motor' : 'Restaurar Motor';
+    const confirmMsg = (isStop ? t('confirmStop') : t('confirmResume')).replace('{name}', dev.name);
+    if (!confirm(confirmMsg)) return;
+
+    if (config.mode === 'sim') {
+      dev.ignition = !isStop;
+      if (isStop) dev.speed = 0;
+      localStorage.setItem('beegps_devices', JSON.stringify(devices));
+      renderDevices();
+      const simMsg = t('cmdSimOk').replace('{cmd}', cmdLabel).replace('{name}', dev.name);
+      setStatus(simMsg, isStop ? 'warn' : 'ok');
+      alert(simMsg);
+      return;
+    }
+
+    const baseUrl = normalizeServerUrl(config.url);
+    if (!baseUrl || !config.user || !config.pass) {
+      setStatus('401 / Config required', 'warn');
+      alert('Configura primero la URL, usuario y contraseña en el botón Servidor.');
+      return;
+    }
+
+    const btnStop = document.getElementById('btnStop');
+    const btnResume = document.getElementById('btnResume');
+    btnStop.disabled = true;
+    btnResume.disabled = true;
+    setStatus(t('cmdSending').replace('{cmd}', cmdLabel).replace('{name}', dev.name), 'warn');
+
+    try {
+      const numericId = Number(dev.id);
+      const res = await fetch(buildApiUrl('/api/commands/send'), {
+        method: 'POST',
+        headers: Object.assign({
+          'Content-Type': 'application/json',
+          'Accept': 'application/json'
+        }, getAuthHeader() ? { 'Authorization': getAuthHeader() } : {}),
+        body: JSON.stringify({
+          deviceId: Number.isNaN(numericId) ? dev.id : numericId,
+          type: type,
+          description: isStop ? 'Corte de motor BeeGPS' : 'Restauración de motor BeeGPS'
+        })
+      });
+
+      if (res.ok || res.status === 202) {
+        const okMsg = t('cmdOk').replace('{cmd}', cmdLabel).replace('{name}', dev.name);
+        setStatus(okMsg, 'ok');
+        alert(okMsg + (res.status === 202 ? ' (En cola hasta que el GPS responda)' : ''));
+        setTimeout(() => syncWithTraccar(), 2000);
+      } else {
+        const errText = await res.text().catch(() => '');
+        setStatus(`HTTP ${res.status} — ${t('cmdErr').replace('{cmd}', cmdLabel)}`, 'err');
+        alert(`Error HTTP ${res.status} al enviar "${cmdLabel}".\n${errText || 'Verifica permisos en Traccar o si el equipo soporta este comando.'}`);
+      }
+    } catch (e) {
+      setStatus('CORS / Network error al enviar comando', 'err');
+      alert('Error CORS o de red al enviar "' + cmdLabel + '". Verifica la URL del Proxy CORS en el botón Servidor.');
+    } finally {
+      btnStop.disabled = false;
+      btnResume.disabled = false;
+    }
+  }
+
+  function recordLocalPoint(dev) {
+    if (String(dev.id) !== String(selectedId)) return;
+    if (!localHistory[dev.id]) localHistory[dev.id] = [];
+    const arr = localHistory[dev.id];
+    const last = arr[arr.length - 1];
+    if (!last || distanceMeters(last.lat, last.lng, dev.lat, dev.lng) > 5) {
+      arr.push({ lat: dev.lat, lng: dev.lng, speed: dev.speed ?? 0, time: Date.now() });
+      if (arr.length > 500) arr.shift();
+      localStorage.setItem('beegps_local_history', JSON.stringify(localHistory));
+    }
+  }
+
+  function getSpeedRangeFor(speed) {
+    const v = Number(speed) || 0;
+    for (const r of speedRanges) {
+      if (v >= Number(r.min ?? 0) && (r.max === null || r.max === undefined || r.max === '' || v <= Number(r.max))) return r;
+    }
+    return { min: 0, max: null, color: '#7c3aed' };
+  }
+  function formatRangeLabel(r) { return (r.max === null || r.max === undefined || r.max === '') ? `${r.min}+ km/h` : `${r.min}–${r.max} km/h`; }
+  function renderSpeedLegend(show) {
+    const box = document.getElementById('speedLegend');
+    if (!show) { box.style.display = 'none'; return; }
+    document.getElementById('speedLegendRows').innerHTML = speedRanges.map(r => `<div class="legend-row"><span class="legend-swatch" style="background:${r.color};"></span><span>${formatRangeLabel(r)}</span></div>`).join('');
+    box.style.display = 'block';
+  }
+  function openSpeedModal() { renderSpeedRangesEditor(); openModal('speedModal'); }
+  function renderSpeedRangesEditor() {
+    document.getElementById('speedRangesEditor').innerHTML = speedRanges.map((r, i) => `
+      <div class="range-row">
+        <input type="number" min="0" value="${r.min ?? 0}" data-field="min" data-idx="${i}" />
+        <input type="number" min="0" value="${r.max ?? ''}" data-field="max" data-idx="${i}" placeholder="∞" />
+        <input type="color" value="${r.color || '#2563eb'}" data-field="color" data-idx="${i}" />
+        <button class="del-btn" onclick="speedRanges.splice(${i},1);renderSpeedRangesEditor()">✕</button>
+      </div>
+    `).join('');
+  }
+  function addSpeedRangeRow() { const last = speedRanges[speedRanges.length - 1]; const min = last ? (Number(last.max ?? last.min ?? 0) + 1) : 0; speedRanges.push({ min, max: min + 20, color: '#6366f1' }); renderSpeedRangesEditor(); }
+  function resetDefaultSpeedRanges() { speedRanges = DEFAULT_SPEED_RANGES.map(r => ({ ...r })); renderSpeedRangesEditor(); }
+  function saveSpeedRangesFromUI() {
+    const rows = [...document.querySelectorAll('#speedRangesEditor .range-row')];
+    speedRanges = rows.map(row => ({
+      min: Number(row.querySelector('[data-field="min"]').value || 0),
+      max: row.querySelector('[data-field="max"]').value.trim() === '' ? null : Number(row.querySelector('[data-field="max"]').value),
+      color: row.querySelector('[data-field="color"]').value || '#2563eb'
+    })).sort((a, b) => a.min - b.min);
+    localStorage.setItem('beegps_speed_ranges', JSON.stringify(speedRanges));
+    closeModal('speedModal');
+    if (lastHistoryPoints && lastHistoryPoints.length >= 2) drawHistoryPoints(lastHistoryPoints, true, false);
+  }
+
+  function playBeep() {
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+      osc.type = 'sawtooth'; osc.frequency.value = 880; gain.gain.value = 0.12;
+      osc.connect(gain); gain.connect(audioCtx.destination); osc.start(); setTimeout(() => osc.stop(), 220);
+    } catch (e) {}
+  }
+  function triggerAlarm(msg) {
+    alarmLogs.unshift({ msg, time: new Date().toLocaleString() });
+    if (alarmLogs.length > 40) alarmLogs.pop();
+    localStorage.setItem('beegps_alarm_logs', JSON.stringify(alarmLogs));
+    renderAlarmLogs();
+    if (!alarmSettings.enabled) return;
+    document.getElementById('alarmBannerText').textContent = '🚨 ' + msg;
+    document.getElementById('alarmBanner').style.display = 'flex';
+    if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
+    if (!alarmBeepInterval) { playBeep(); alarmBeepInterval = setInterval(playBeep, 900); }
+  }
+  function silenceAlarm() { document.getElementById('alarmBanner').style.display = 'none'; if (alarmBeepInterval) { clearInterval(alarmBeepInterval); alarmBeepInterval = null; } }
+  function checkAlarmsForDevice(dev) {
+    if (typeof dev.lat !== 'number' || typeof dev.lng !== 'number') return;
+    geofences.forEach(geo => {
+      const inside = distanceMeters(dev.lat, dev.lng, geo.lat, geo.lng) <= geo.radius;
+      const key = `${dev.id}_${geo.id}`, prev = geofenceState[key];
+      if (prev !== undefined && prev !== inside) {
+        if (prev && !inside && (geo.rule === 'exit' || geo.rule === 'both')) triggerAlarm(`${dev.name} EXIT "${geo.name}"`);
+        if (!prev && inside && (geo.rule === 'enter' || geo.rule === 'both')) triggerAlarm(`${dev.name} ENTER "${geo.name}"`);
+      }
+      geofenceState[key] = inside;
+    });
+    const maxSpd = Number(alarmSettings.maxSpeed || 0);
+    if (maxSpd > 0 && (dev.speed || 0) > maxSpd) {
+      const now = Date.now();
+      if (!lastSpeedAlarmTime[dev.id] || now - lastSpeedAlarmTime[dev.id] > 60000) {
+        lastSpeedAlarmTime[dev.id] = now;
+        triggerAlarm(`${dev.name} ${dev.speed} km/h`);
+      }
+    }
+  }
+  function openAlarmModal() { document.getElementById('alarmEnabled').checked = !!alarmSettings.enabled; document.getElementById('alarmMaxSpeed').value = alarmSettings.maxSpeed ?? 80; renderAlarmLogs(); openModal('alarmModal'); }
+  function saveAlarmSettings() { alarmSettings.enabled = document.getElementById('alarmEnabled').checked; alarmSettings.maxSpeed = Number(document.getElementById('alarmMaxSpeed').value || 0); localStorage.setItem('beegps_alarm_settings', JSON.stringify(alarmSettings)); closeModal('alarmModal'); }
+  function renderAlarmLogs() { document.getElementById('alarmLogList').innerHTML = alarmLogs.length ? alarmLogs.map(l => `<div class="list-item"><div><strong>${l.msg}</strong><small>${l.time}</small></div></div>`).join('') : `<div class="hint">-</div>`; }
+  function clearAlarmLog() { alarmLogs = []; localStorage.setItem('beegps_alarm_logs', '[]'); renderAlarmLogs(); }
+
+  function renderGeofencesOnMap() {
+    Object.values(geofenceLayers).forEach(l => map.removeLayer(l)); geofenceLayers = {};
+    geofences.forEach(g => {
+      const color = g.rule === 'enter' ? '#16a34a' : g.rule === 'both' ? '#d97706' : '#dc2626';
+      geofenceLayers[g.id] = L.circle([g.lat, g.lng], { radius: g.radius, color, fillColor: color, fillOpacity: 0.14, weight: 2 }).addTo(map).bindPopup(`⭕ ${g.name}`);
+    });
+  }
+  function renderGeofenceList() {
+    document.getElementById('geofenceList').innerHTML = geofences.length ? geofences.map(g => `<div class="list-item"><div><strong>⭕ ${g.name}</strong><small>${g.radius} m • ${g.rule}</small></div><button class="del-btn" onclick="removeGeofence('${g.id}')">✕</button></div>`).join('') : `<div class="hint">-</div>`;
+  }
+  function openGeofenceModal() { pickedCoords = null; renderGeofenceList(); openModal('geofenceModal'); }
+  function startMapPickForGeofence() { pickingGeofence = true; closeModal('geofenceModal'); }
+  function createGeofenceFromGPS() {
+    const name = document.getElementById('geoName').value.trim();
+    const radius = Number(document.getElementById('geoRadius').value || 200);
+    const rule = document.getElementById('geoRule').value;
+    if (!name) return;
+    const dev = devices.find(d => String(d.id) === String(selectedId));
+    const lat = pickedCoords ? pickedCoords.lat : (typeof dev?.lat === 'number' ? dev.lat : map.getCenter().lat);
+    const lng = pickedCoords ? pickedCoords.lng : (typeof dev?.lng === 'number' ? dev.lng : map.getCenter().lng);
+    geofences.push({ id: 'geo_' + Date.now(), name, lat, lng, radius, rule });
+    localStorage.setItem('beegps_geofences', JSON.stringify(geofences));
+    syncFirebaseMetadata();
+    document.getElementById('geoName').value = ''; pickedCoords = null;
+    renderGeofencesOnMap(); renderGeofenceList();
+  }
+  function removeGeofence(id) { geofences = geofences.filter(g => g.id !== id); localStorage.setItem('beegps_geofences', JSON.stringify(geofences)); syncFirebaseMetadata(); renderGeofencesOnMap(); renderGeofenceList(); }
+
+  function toLocalDatetimeValue(d) { const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; }
+  function openHistoryModal() {
+    const dev = devices.find(d => String(d.id) === String(selectedId));
+    document.getElementById('histDeviceName').value = dev ? `${dev.name} (${dev.uniqueId || dev.id})` : t('noUnit');
+    const now = new Date(), start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
+    if (!document.getElementById('histFrom').value) document.getElementById('histFrom').value = toLocalDatetimeValue(start);
+    if (!document.getElementById('histTo').value) document.getElementById('histTo').value = toLocalDatetimeValue(now);
+    openModal('historyModal');
+  }
+  function clearHistoryOverlay() { if (historyLayer) { map.removeLayer(historyLayer); historyLayer = null; } lastHistoryPoints = null; renderSpeedLegend(false); }
+  function drawHistoryPoints(points, colorBySpeed, fitBounds = true) {
+    if (historyLayer) map.removeLayer(historyLayer);
+    const layers = []; let totalMeters = 0, maxSpeed = 0;
+    for (let i = 1; i < points.length; i++) {
+      const p1 = points[i - 1], p2 = points[i], spd = Number(p2.speed ?? p1.speed ?? 0);
+      if (spd > maxSpeed) maxSpeed = spd;
+      totalMeters += distanceMeters(p1.lat, p1.lng, p2.lat, p2.lng);
+      const r = getSpeedRangeFor(spd);
+      layers.push(L.polyline([[p1.lat, p1.lng], [p2.lat, p2.lng]], { color: colorBySpeed ? r.color : '#7c3aed', weight: 5, opacity: 0.92 }).bindPopup(`${spd} km/h`));
+    }
+    layers.push(L.circleMarker([points[0].lat, points[0].lng], { radius: 7, color: '#16a34a', fillOpacity: 1 }));
+    layers.push(L.circleMarker([points[points.length - 1].lat, points[points.length - 1].lng], { radius: 7, color: '#dc2626', fillOpacity: 1 }));
+    historyLayer = L.layerGroup(layers).addTo(map);
+    renderSpeedLegend(colorBySpeed);
+    if (fitBounds) map.fitBounds(L.latLngBounds(points.map(p => [p.lat, p.lng])), { padding: [30, 30] });
+    document.getElementById('histSummary').textContent = `${points.length} pts • ${(totalMeters / 1000).toFixed(2)} km • Max ${maxSpeed} km/h`;
+  }
+  async function loadHistory() {
+    const dev = devices.find(d => String(d.id) === String(selectedId));
+    if (!dev) return;
+    const from = new Date(document.getElementById('histFrom').value), to = new Date(document.getElementById('histTo').value);
+    const colorBySpeed = document.getElementById('histColorBySpeed').checked;
+    let points = [];
+    if (config.mode === 'api') {
+      try {
+        const res = await fetch(buildApiUrl(`/api/reports/route?deviceId=${encodeURIComponent(dev.id)}&from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}`), { headers: getAuthHeader() ? { 'Authorization': getAuthHeader() } : {} });
+        if (!res.ok) { document.getElementById('histSummary').textContent = `HTTP ${res.status}`; return; }
+        points = (await res.json()).map(p => ({ lat: p.latitude, lng: p.longitude, speed: Math.round((p.speed || 0) * 1.852) }));
+      } catch (e) { document.getElementById('histSummary').textContent = 'CORS / Network error'; return; }
+    } else {
+      points = (localHistory[dev.id] || []).filter(p => p.time >= from.getTime() && p.time <= to.getTime());
+    }
+    if (points.length < 2) { document.getElementById('histSummary').textContent = 'No points'; return; }
+    lastHistoryPoints = points;
+    drawHistoryPoints(points, colorBySpeed, true);
+  }
+
+  function updateTileFilter() {
+    const isDark = document.body.getAttribute('data-theme') === 'dark';
+    const isSat = currentMapKey === 'google_hybrid' || currentMapKey === 'esri_sat';
+    const pane = map.getPane('tilePane');
+    if (pane) pane.classList.toggle('dark-filter', isDark && !isSat);
+  }
+  function changeMapLayer(k) {
+    if (!baseLayers[k]) return;
+    Object.values(baseLayers).forEach(l => { if (map.hasLayer(l)) map.removeLayer(l); });
+    baseLayers[k].addTo(map); currentMapKey = k; localStorage.setItem('beegps_map_layer', k); updateTileFilter();
+  }
+
+  async function syncWithTraccar() {
+    const baseUrl = normalizeServerUrl(config.url);
+    if (config.mode !== 'api') return;
+    if (!baseUrl || !config.user || !config.pass) { setStatus('401 / Config required', 'warn'); return; }
+    try {
+      const headers = getAuthHeader() ? { 'Authorization': getAuthHeader() } : {};
+      const [devRes, posRes] = await Promise.all([
+        fetch(buildApiUrl('/api/devices'), { headers }),
+        fetch(buildApiUrl('/api/positions'), { headers })
+      ]);
+      if (devRes.status === 401 || posRes.status === 401) { setStatus('Error 401', 'err'); return; }
+      if (!devRes.ok || !posRes.ok) { setStatus(`HTTP ${devRes.status}/${posRes.status}`, 'err'); return; }
+      const traccarDevices = await devRes.json(), positions = await posRes.json();
+      const posMap = new Map(positions.map(p => [String(p.deviceId), p]));
+      const prevSelected = selectedId;
+
+      devices = traccarDevices.map(td => {
+        const pos = posMap.get(String(td.id));
+        const hasPos = pos && typeof pos.latitude === 'number' && typeof pos.longitude === 'number';
+        const info = assignments[String(td.uniqueId || td.id)] || {};
+        return {
+          id: td.id, uniqueId: td.uniqueId, name: td.name, model: td.model || 'Tianqin', iccid: info.iccid || '',
+          lat: hasPos ? pos.latitude : null, lng: hasPos ? pos.longitude : null,
+          speed: hasPos ? Math.round((pos.speed || 0) * 1.852) : 0,
+          ignition: pos?.attributes?.ignition ?? false, battery: pos?.attributes?.batteryLevel ?? '-',
+          odometerKm: typeof pos?.attributes?.totalDistance === 'number' ? pos.attributes.totalDistance / 1000 : null,
+          lastUpdate: td.lastUpdate || pos?.fixTime || null, online: td.status === 'online'
+        };
+      });
+      selectedId = (prevSelected && devices.some(d => String(d.id) === String(prevSelected))) ? prevSelected : (devices[0]?.id || null);
+      localStorage.setItem('beegps_devices', JSON.stringify(devices));
+      renderDevices();
+      const conPos = devices.filter(d => typeof d.lat === 'number').length;
+      setStatus(`Traccar OK — ${devices.length} / ${conPos} GPS`, conPos > 0 ? 'ok' : 'warn');
+      if (!hasCenteredOnRealFix && conPos > 0) { centerSelected(); hasCenteredOnRealFix = true; }
+    } catch (e) {
+      const hint = window.location.protocol === 'file:'
+        ? ' (abierto desde archivo local; usa HTTPS o Proxy CORS)'
+        : ' (verifica CORS o URL del servidor)';
+      setStatus('CORS / Connection error: ' + (config.proxyUrl || baseUrl) + hint, 'err');
+    }
+  }
+
+  function toggleCustomInterval() {
+    document.getElementById('srvIntervalCustom').style.display = document.getElementById('srvInterval').value === 'custom' ? 'block' : 'none';
+  }
+  function startLoop() {
+    if (syncTimer) clearInterval(syncTimer);
+    const ms = Math.max(2, Math.min(3600, Number(config.intervalSec) || 10)) * 1000;
+    syncTimer = setInterval(async () => {
+      if (config.mode === 'sim') {
+        devices.forEach(dev => {
+          if (dev.ignition && typeof dev.lat === 'number' && typeof dev.lng === 'number') {
+            dev.lat += (Math.random() - 0.35) * 0.0005;
+            dev.lng += (Math.random() - 0.35) * 0.0005;
+            dev.speed = Math.floor(25 + Math.random() * 85);
+            dev.lastUpdate = new Date().toISOString();
+          }
+        });
+        renderDevices();
+      } else await syncWithTraccar();
+    }, ms);
+  }
+  function manualSync() { if (config.mode === 'api') { hasCenteredOnRealFix = false; syncWithTraccar(); } }
+  function saveServerConfig() {
+    const sel = document.getElementById('srvInterval').value;
+    const intervalSec = sel === 'custom' ? Math.max(2, Math.min(3600, Number(document.getElementById('srvIntervalCustom').value) || 10)) : Number(sel || 10);
+    config = {
+      mode: document.getElementById('connMode').value,
+      url: normalizeServerUrl(document.getElementById('srvUrl').value),
+      proxyUrl: normalizeServerUrl(document.getElementById('srvProxyUrl').value),
+      user: document.getElementById('srvUser').value.trim(),
+      pass: document.getElementById('srvPass').value,
+      intervalSec,
+      firebaseSync: document.getElementById('fbSyncEnabled').checked
+    };
+    localStorage.setItem('beegps_config', JSON.stringify(config));
+    closeModal('serverModal');
+    applyTranslations();
+    startLoop();
+    if (config.mode === 'api') syncWithTraccar();
+    syncFirebaseMetadata();
+  }
+
+  function openModal(id) { document.getElementById(id).style.display = 'flex'; }
+  function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+  function toggleTheme() {
+    const nextDark = document.body.getAttribute('data-theme') !== 'dark';
+    document.body.setAttribute('data-theme', nextDark ? 'dark' : 'light');
+    document.getElementById('themeBtn').textContent = nextDark ? '☀️' : '🌙';
+    updateTileFilter();
+  }
+
+  document.getElementById('langSelector').value = currentLang;
+  document.getElementById('mapSelector').value = currentMapKey;
+  document.getElementById('connMode').value = config.mode;
+  document.getElementById('srvUrl').value = config.url;
+  document.getElementById('srvProxyUrl').value = config.proxyUrl || '';
+  document.getElementById('srvUser').value = config.user;
+  document.getElementById('srvPass').value = config.pass || '';
+  document.getElementById('fbSyncEnabled').checked = !!config.firebaseSync;
+  const savedSec = String(config.intervalSec || 10);
+  const srvInt = document.getElementById('srvInterval');
+  if ([...srvInt.options].some(o => o.value === savedSec)) srvInt.value = savedSec;
+  else { srvInt.value = 'custom'; document.getElementById('srvIntervalCustom').style.display = 'block'; document.getElementById('srvIntervalCustom').value = savedSec; }
+
+  renderGeofencesOnMap();
+  applyTranslations();
+  startLoop();
+  if (config.mode === 'api') syncWithTraccar();
+  else setStatus(t('statusReady'), 'warn');
+</script>
+</body>
+</html>
+Displaying beegps-arreglado.html.
+Displaying beegps-corregido.html.
