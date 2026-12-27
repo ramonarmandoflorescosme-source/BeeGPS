@@ -1,4 +1,4 @@
-beegps-corregido.html
+beegps-corregido-v2.html
 100%
 <!DOCTYPE html>
 <html lang="es">
@@ -1180,43 +1180,73 @@ beegps-corregido.html
   async function syncWithTraccar() {
     const baseUrl = normalizeServerUrl(config.url);
     if (config.mode !== 'api') return;
-    if (!baseUrl || !config.user || !config.pass) { setStatus('401 / Config required', 'warn'); return; }
+    if (!baseUrl || !config.user || !config.pass) {
+      setStatus('401 / Falta configurar URL, usuario o contraseña', 'warn');
+      return;
+    }
     try {
       const headers = getAuthHeader() ? { 'Authorization': getAuthHeader() } : {};
       const [devRes, posRes] = await Promise.all([
-        fetch(buildApiUrl('/api/devices'), { headers }),
-        fetch(buildApiUrl('/api/positions'), { headers })
+        fetch(buildApiUrl('/api/devices'), { headers, cache: 'no-store' }),
+        fetch(buildApiUrl('/api/positions'), { headers, cache: 'no-store' })
       ]);
-      if (devRes.status === 401 || posRes.status === 401) { setStatus('Error 401', 'err'); return; }
-      if (!devRes.ok || !posRes.ok) { setStatus(`HTTP ${devRes.status}/${posRes.status}`, 'err'); return; }
-      const traccarDevices = await devRes.json(), positions = await posRes.json();
+      if (devRes.status === 401 || posRes.status === 401) {
+        setStatus('Error 401: usuario o contraseña incorrectos en Traccar', 'err');
+        return;
+      }
+      if (!devRes.ok || !posRes.ok) {
+        setStatus(`Error HTTP ${devRes.status}/${posRes.status} del servidor`, 'err');
+        return;
+      }
+
+      const traccarDevices = await devRes.json();
+      const positions = await posRes.json();
       const posMap = new Map(positions.map(p => [String(p.deviceId), p]));
       const prevSelected = selectedId;
 
       devices = traccarDevices.map(td => {
         const pos = posMap.get(String(td.id));
         const hasPos = pos && typeof pos.latitude === 'number' && typeof pos.longitude === 'number';
+        const fixTime = pos?.fixTime || null;
+        const fixAgeMin = fixTime ? Math.floor((Date.now() - new Date(fixTime).getTime()) / 60000) : null;
         const info = assignments[String(td.uniqueId || td.id)] || {};
         return {
-          id: td.id, uniqueId: td.uniqueId, name: td.name, model: td.model || 'Tianqin', iccid: info.iccid || '',
-          lat: hasPos ? pos.latitude : null, lng: hasPos ? pos.longitude : null,
+          id: td.id,
+          uniqueId: td.uniqueId,
+          name: td.name,
+          model: td.model || 'Tianqin',
+          iccid: info.iccid || '',
+          lat: hasPos ? pos.latitude : null,
+          lng: hasPos ? pos.longitude : null,
           speed: hasPos ? Math.round((pos.speed || 0) * 1.852) : 0,
-          ignition: pos?.attributes?.ignition ?? false, battery: pos?.attributes?.batteryLevel ?? '-',
+          ignition: pos?.attributes?.ignition ?? false,
+          battery: pos?.attributes?.batteryLevel ?? '-',
           odometerKm: typeof pos?.attributes?.totalDistance === 'number' ? pos.attributes.totalDistance / 1000 : null,
-          lastUpdate: td.lastUpdate || pos?.fixTime || null, online: td.status === 'online'
+          lastUpdate: fixTime || td.lastUpdate || null,
+          fixTime,
+          fixAgeMin,
+          online: td.status === 'online'
         };
       });
+
       selectedId = (prevSelected && devices.some(d => String(d.id) === String(prevSelected))) ? prevSelected : (devices[0]?.id || null);
       localStorage.setItem('beegps_devices', JSON.stringify(devices));
       renderDevices();
-      const conPos = devices.filter(d => typeof d.lat === 'number').length;
-      setStatus(`Traccar OK — ${devices.length} / ${conPos} GPS`, conPos > 0 ? 'ok' : 'warn');
-      if (!hasCenteredOnRealFix && conPos > 0) { centerSelected(); hasCenteredOnRealFix = true; }
+
+      const sel = devices.find(d => String(d.id) === String(selectedId));
+      if (sel && sel.fixAgeMin !== null && sel.fixAgeMin > 5) {
+        setStatus(`⚠ Sin reporte nuevo: última posición del GPS hace ${sel.fixAgeMin} min`, 'warn');
+      } else {
+        const conPos = devices.filter(d => typeof d.lat === 'number').length;
+        setStatus(`Traccar OK — ${devices.length} equipos / ${conPos} con GPS`, conPos > 0 ? 'ok' : 'warn');
+      }
+
+      if (!hasCenteredOnRealFix && devices.some(d => typeof d.lat === 'number')) {
+        centerSelected();
+        hasCenteredOnRealFix = true;
+      }
     } catch (e) {
-      const hint = window.location.protocol === 'file:'
-        ? ' (abierto desde archivo local; usa HTTPS o Proxy CORS)'
-        : ' (verifica CORS o URL del servidor)';
-      setStatus('CORS / Connection error: ' + (config.proxyUrl || baseUrl) + hint, 'err');
+      setStatus('Error de red / CORS al consultar Traccar (mostrando última caché)', 'err');
     }
   }
 
@@ -1291,5 +1321,4 @@ beegps-corregido.html
 </script>
 </body>
 </html>
-Displaying beegps-arreglado.html.
-Displaying beegps-corregido.html.
+Displaying beegps-corregido-v2.html.
