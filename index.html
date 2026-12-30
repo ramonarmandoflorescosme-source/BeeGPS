@@ -809,7 +809,6 @@ index.html
       firebaseSync: document.getElementById('fbSyncEnabled').checked
     };
 
-    // Guardar contraseña solo en sessionStorage y no en localStorage
     sessionStorage.setItem('beegps_pass', config.pass || '');
     const configToSave = { ...config, pass: '' };
     localStorage.setItem('beegps_config', JSON.stringify(configToSave));
@@ -1070,7 +1069,7 @@ index.html
     const baseUrl = normalizeServerUrl(config.url);
     if (config.mode === 'api' && baseUrl) {
       try {
-        const res = await fetch(buildApiUrl('/api/devices'), {
+        const res = await fetchWithTimeout(buildApiUrl('/api/devices'), {
           method: 'POST',
           headers: Object.assign({ 'Content-Type': 'application/json' }, getAuthHeader() ? { 'Authorization': getAuthHeader() } : {}),
           body: JSON.stringify({ name, uniqueId, model })
@@ -1132,7 +1131,7 @@ index.html
 
     try {
       const numericId = Number(dev.id);
-      const res = await fetch(buildApiUrl('/api/commands/send'), {
+      const res = await fetchWithTimeout(buildApiUrl('/api/commands/send'), {
         method: 'POST',
         headers: Object.assign({
           'Content-Type': 'application/json',
@@ -1164,15 +1163,32 @@ index.html
     }
   }
 
+  let isSyncing = false;
+
+  async function fetchWithTimeout(url, options = {}, timeoutMs = 12000) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      return await fetch(url, { ...options, signal: controller.signal });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   function recordLocalPoint(dev) {
-    if (String(dev.id) !== String(selectedId)) return;
-    if (!localHistory[dev.id]) localHistory[dev.id] = [];
-    const arr = localHistory[dev.id];
+    if (typeof dev.lat !== 'number' || typeof dev.lng !== 'number') return;
+    const key = String(dev.id);
+    if (!localHistory[key]) localHistory[key] = [];
+    const arr = localHistory[key];
     const last = arr[arr.length - 1];
     if (!last || distanceMeters(last.lat, last.lng, dev.lat, dev.lng) > 5) {
       arr.push({ lat: dev.lat, lng: dev.lng, speed: dev.speed ?? 0, time: Date.now() });
-      if (arr.length > 500) arr.shift();
-      localStorage.setItem('beegps_local_history', JSON.stringify(localHistory));
+      if (arr.length > 300) arr.shift();
+      try {
+        localStorage.setItem('beegps_local_history', JSON.stringify(localHistory));
+      } catch (e) {
+        localHistory[key] = arr.slice(-100);
+      }
     }
   }
 
@@ -1388,9 +1404,10 @@ index.html
     const fromVal = document.getElementById('histFrom').value;
     const toVal = document.getElementById('histTo').value;
     const summary = document.getElementById('histSummary');
+    const devKey = String(dev.id);
 
     if (config.mode === 'sim' || !normalizeServerUrl(config.url)) {
-      const pts = localHistory[dev.id] || [];
+      const pts = localHistory[devKey] || [];
       if (pts.length < 2) { summary.textContent = 'No hay suficientes puntos locales registrados todavía.'; return; }
       drawHistoryPoints(pts, colorBySpeed, true);
       summary.textContent = `Puntos locales cargados: ${pts.length}`;
@@ -1401,7 +1418,7 @@ index.html
       const fromIso = new Date(fromVal).toISOString();
       const toIso = new Date(toVal).toISOString();
       const url = buildApiUrl(`/api/reports/route?deviceId=${encodeURIComponent(dev.id)}&from=${encodeURIComponent(fromIso)}&to=${encodeURIComponent(toIso)}`);
-      const res = await fetch(url, {
+      const res = await fetchWithTimeout(url, {
         headers: Object.assign({ 'Accept': 'application/json' }, getAuthHeader() ? { 'Authorization': getAuthHeader() } : {})
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -1410,7 +1427,7 @@ index.html
         lat: p.latitude, lng: p.longitude, speed: Math.round((p.speed || 0) * 1.852), time: p.fixTime || p.deviceTime
       })).filter(p => typeof p.lat === 'number' && typeof p.lng === 'number');
       if (pts.length < 2) {
-        const localPts = localHistory[dev.id] || [];
+        const localPts = localHistory[devKey] || [];
         if (localPts.length >= 2) {
           drawHistoryPoints(localPts, colorBySpeed, true);
           summary.textContent = `Sin ruta en Traccar; mostrando ${localPts.length} puntos locales.`;
@@ -1426,7 +1443,7 @@ index.html
     }
   }
 
-  async function syncWithTraccar() {
+  async function syncWithTraccar(attempt = 0) {
     if (config.mode === 'sim') {
       devices.forEach(dev => {
         if (typeof dev.lat !== 'number' || typeof dev.lng !== 'number') return;
@@ -1451,11 +1468,19 @@ index.html
       return;
     }
 
+    if (navigator.onLine === false) {
+      setStatus('Sin conexión de red. Esperando cambio a Wi-Fi o datos...', 'warn');
+      return;
+    }
+
+    if (isSyncing && attempt === 0) return;
+    isSyncing = true;
+
     const headers = Object.assign({ 'Accept': 'application/json' }, getAuthHeader() ? { 'Authorization': getAuthHeader() } : {});
     try {
       const [devRes, posRes] = await Promise.all([
-        fetch(buildApiUrl('/api/devices'), { headers }),
-        fetch(buildApiUrl('/api/positions'), { headers })
+        fetchWithTimeout(buildApiUrl('/api/devices'), { headers }),
+        fetchWithTimeout(buildApiUrl('/api/positions'), { headers })
       ]);
       if (devRes.status === 401 || posRes.status === 401) {
         setStatus('401 — Revisa usuario y contraseña de Traccar en Servidor.', 'err');
@@ -1508,7 +1533,14 @@ index.html
         setStatus(`Conectado a Traccar (${devices.length} unidad${devices.length === 1 ? '' : 'es'})`, 'ok');
       }
     } catch (e) {
-      setStatus('Error de red o CORS. Configura el Proxy CORS en Servidor si es necesario.', 'err');
+      if (attempt < 1) {
+        isSyncing = false;
+        setTimeout(() => syncWithTraccar(attempt + 1), 1200);
+        return;
+      }
+      setStatus('Cambio de red o bloqueo CORS/red. Configura el Proxy CORS en Servidor si es necesario.', 'err');
+    } finally {
+      isSyncing = false;
     }
   }
 
@@ -1530,6 +1562,11 @@ index.html
     document.getElementById('mobileMapSelector').value = currentMapKey;
     document.getElementById('langSelector').value = currentLang;
     document.getElementById('mobileLangSelector').value = currentLang;
+
+    window.addEventListener('online', () => {
+      setStatus('Red recuperada, sincronizando...', 'warn');
+      syncWithTraccar();
+    });
 
     applyTranslations();
     renderGeofences();
