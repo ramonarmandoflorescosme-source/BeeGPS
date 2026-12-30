@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -36,11 +35,13 @@
 
     header {
       background: var(--panel); border-bottom: 1px solid var(--border);
-      padding: 8px 12px; display: flex; justify-content: space-between; align-items: center; gap: 6px; z-index: 1000; flex-wrap: wrap;
+      padding: 8px 12px; display: flex; justify-content: space-between; align-items: center; gap: 6px; z-index: 1000; flex-wrap: wrap; position: relative;
     }
     .brand { font-weight: 700; font-size: 0.98rem; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
     .badge { font-size: 0.68rem; padding: 3px 8px; border-radius: 12px; background: var(--primary); color: #fff; }
     .header-actions { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
+    .mobile-only-btn { display: none; }
+
     button, .map-select {
       border: 1px solid var(--border); background: var(--panel); color: var(--text);
       padding: 6px 9px; border-radius: 8px; font-size: 0.78rem; font-weight: 600; cursor: pointer;
@@ -50,6 +51,30 @@
     button.success { background: var(--success); color: #fff; border-color: var(--success); }
     button.warning { background: var(--warning); color: #fff; border-color: var(--warning); }
     button:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    .mobile-menu-dropdown {
+      display: none;
+      position: fixed;
+      top: 52px;
+      right: 10px;
+      left: 10px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+      z-index: 1600;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+    }
+    .mobile-menu-dropdown.open { display: grid; }
+    .mobile-menu-dropdown button,
+    .mobile-menu-dropdown select {
+      width: 100%;
+      min-height: 40px;
+      text-align: left;
+    }
+    .mobile-menu-full { grid-column: 1 / -1; }
 
     .status-bar {
       font-size: 0.75rem; padding: 5px 12px; background: var(--bg); border-bottom: 1px solid var(--border);
@@ -159,20 +184,10 @@
 
     @media (max-width: 768px) {
       .layout { flex-direction: column-reverse; }
-      header { padding: 6px 8px; }
-      .header-actions {
-        flex-wrap: nowrap;
-        overflow-x: auto;
-        max-width: 100%;
-        padding-bottom: 2px;
-        scrollbar-width: none;
-      }
-      .header-actions::-webkit-scrollbar { display: none; }
-      .header-actions button, .header-actions .map-select {
-        flex: 0 0 auto;
-        min-height: 36px;
-        padding: 6px 8px;
-      }
+      header { padding: 6px 8px; flex-wrap: nowrap; }
+      .header-actions .desktop-only-btn,
+      .header-actions .map-select { display: none; }
+      .mobile-only-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 36px; }
       .sidebar { width: 100%; height: 50%; max-height: 54vh; border-right: none; border-top: 1px solid var(--border); }
       #map { height: 50%; }
       .del-btn, .pager button { min-width: 36px; min-height: 34px; }
@@ -198,17 +213,38 @@
       <option value="esri_streets">🏙️ Esri</option>
       <option value="esri_sat">🌍 Satélite</option>
     </select>
-    <button onclick="openHistoryModal()" data-i18n="btnHistory">📜 Historial</button>
-    <button onclick="openSpeedModal()" data-i18n="btnSpeeds">🎨 Velocidades</button>
-    <button onclick="openGeofenceModal()" data-i18n="btnGeofences">⭕ Geocercas</button>
-    <button onclick="openAlarmModal()" data-i18n="btnAlarms">🔔 Alarmas</button>
+    <button class="desktop-only-btn" onclick="openHistoryModal()" data-i18n="btnHistory">📜 Historial</button>
+    <button class="desktop-only-btn" onclick="openSpeedModal()" data-i18n="btnSpeeds">🎨 Velocidades</button>
+    <button class="desktop-only-btn" onclick="openGeofenceModal()" data-i18n="btnGeofences">⭕ Geocercas</button>
+    <button class="desktop-only-btn" onclick="openAlarmModal()" data-i18n="btnAlarms">🔔 Alarmas</button>
     <button onclick="manualSync()" title="Sync">🔄</button>
-    <button onclick="openAddModal()" data-i18n="btnAddGps">+ GPS</button>
-    <button onclick="openModal('serverModal')" data-i18n="btnServer">Servidor</button>
-    <button onclick="openModal('aboutModal')" data-i18n="btnAbout">ℹ️ Acerca de</button>
+    <button class="desktop-only-btn" onclick="openAddModal()" data-i18n="btnAddGps">+ GPS</button>
+    <button class="desktop-only-btn" onclick="openModal('serverModal')" data-i18n="btnServer">Servidor</button>
+    <button class="desktop-only-btn" onclick="openModal('aboutModal')" data-i18n="btnAbout">ℹ️ Acerca de</button>
+    <button class="primary mobile-only-btn" id="mobileMenuBtn" onclick="toggleMobileMenu(event)" aria-expanded="false" data-i18n="btnMoreMenu">☰ Menú</button>
     <button onclick="toggleTheme()" id="themeBtn">🌙</button>
   </div>
 </header>
+
+<div class="mobile-menu-dropdown" id="mobileMenuDropdown" role="menu">
+  <button onclick="runMenuAction(openHistoryModal)" data-i18n="btnHistory">📜 Historial</button>
+  <button onclick="runMenuAction(openGeofenceModal)" data-i18n="btnGeofences">⭕ Geocercas</button>
+  <button onclick="runMenuAction(openSpeedModal)" data-i18n="btnSpeeds">🎨 Velocidades</button>
+  <button onclick="runMenuAction(openAlarmModal)" data-i18n="btnAlarms">🔔 Alarmas</button>
+  <button onclick="runMenuAction(openAddModal)" data-i18n="btnAddGps">+ GPS</button>
+  <button onclick="runMenuAction(() => openModal('serverModal'))" data-i18n="btnServer">Servidor</button>
+  <select id="mobileMapSelector" class="map-select" onchange="changeMapLayer(this.value); closeMobileMenu();">
+    <option value="google_streets">🗺️ Google</option>
+    <option value="google_hybrid">🛰️ Híbrido</option>
+    <option value="esri_streets">🏙️ Esri</option>
+    <option value="esri_sat">🌍 Satélite</option>
+  </select>
+  <select id="mobileLangSelector" class="map-select" onchange="setLanguage(this.value); closeMobileMenu();">
+    <option value="es">🌐 ES</option>
+    <option value="en">🌐 EN</option>
+  </select>
+  <button class="mobile-menu-full" onclick="runMenuAction(() => openModal('aboutModal'))" data-i18n="btnAbout">ℹ️ Acerca de</button>
+</div>
 
 <div class="alarm-banner" id="alarmBanner">
   <span id="alarmBannerText">🚨 ALERTA ACTIVA</span>
@@ -503,7 +539,7 @@
 <script>
   const I18N = {
     es: {
-      btnHistory: '📜 Historial', btnSpeeds: '🎨 Velocidades', btnGeofences: '⭕ Geocercas',
+      btnMoreMenu: '☰ Menú', btnHistory: '📜 Historial', btnSpeeds: '🎨 Velocidades', btnGeofences: '⭕ Geocercas',
       btnAlarms: '🔔 Alarmas', btnAddGps: '+ GPS', btnServer: 'Servidor', btnAbout: 'ℹ️ Acerca de', btnSilence: 'Silenciar',
       footerSub: 'Interfaz BeeGPS • Compatible con Traccar API REST',
       aboutTitle: 'ℹ️ Acerca de BeeGPS',
@@ -539,7 +575,7 @@
       cmdErr: 'Error al enviar comando "{cmd}"'
     },
     en: {
-      btnHistory: '📜 History', btnSpeeds: '🎨 Speeds', btnGeofences: '⭕ Geofences',
+      btnMoreMenu: '☰ Menu', btnHistory: '📜 History', btnSpeeds: '🎨 Speeds', btnGeofences: '⭕ Geofences',
       btnAlarms: '🔔 Alarms', btnAddGps: '+ GPS', btnServer: 'Server', btnAbout: 'ℹ️ About', btnSilence: 'Mute',
       footerSub: 'BeeGPS Frontend • Compatible with Traccar API REST',
       aboutTitle: 'ℹ️ About BeeGPS',
@@ -595,7 +631,24 @@
     currentLang = lang === 'en' ? 'en' : 'es';
     localStorage.setItem('beegps_lang', currentLang);
     document.getElementById('langSelector').value = currentLang;
+    document.getElementById('mobileLangSelector').value = currentLang;
     applyTranslations();
+  }
+
+  function toggleMobileMenu(e) {
+    if (e) e.stopPropagation();
+    const dd = document.getElementById('mobileMenuDropdown');
+    const btn = document.getElementById('mobileMenuBtn');
+    const open = dd.classList.toggle('open');
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+  function closeMobileMenu() {
+    document.getElementById('mobileMenuDropdown').classList.remove('open');
+    document.getElementById('mobileMenuBtn').setAttribute('aria-expanded', 'false');
+  }
+  function runMenuAction(fn) {
+    closeMobileMenu();
+    if (typeof fn === 'function') fn();
   }
 
   const DEFAULT_CONFIG = {
@@ -1100,19 +1153,21 @@
     document.getElementById('geofenceList').innerHTML = geofences.length ? geofences.map(g => `<div class="list-item"><div><strong>⭕ ${g.name}</strong><small>${g.radius} m • ${g.rule}</small></div><button class="del-btn" onclick="removeGeofence('${g.id}')">✕</button></div>`).join('') : `<div class="hint">-</div>`;
   }
   function openGeofenceModal() { pickedCoords = null; renderGeofenceList(); openModal('geofenceModal'); }
-  function startMapPickForGeofence() { pickingGeofence = true; closeModal('geofenceModal'); }
+  function startMapPickForGeofence() { pickingGeofence = true; closeModal('geofenceModal'); setStatus('Toca un punto en el mapa para fijar la geocerca...', 'warn'); }
   function createGeofenceFromGPS() {
     const name = document.getElementById('geoName').value.trim();
     const radius = Number(document.getElementById('geoRadius').value || 200);
     const rule = document.getElementById('geoRule').value;
-    if (!name) return;
+    if (!name) return alert('Escribe un nombre para la geocerca.');
     const dev = devices.find(d => String(d.id) === String(selectedId));
     const lat = pickedCoords ? pickedCoords.lat : (typeof dev?.lat === 'number' ? dev.lat : map.getCenter().lat);
     const lng = pickedCoords ? pickedCoords.lng : (typeof dev?.lng === 'number' ? dev.lng : map.getCenter().lng);
     geofences.push({ id: 'geo_' + Date.now(), name, lat, lng, radius, rule });
     localStorage.setItem('beegps_geofences', JSON.stringify(geofences));
     syncFirebaseMetadata();
-    document.getElementById('geoName').value = ''; pickedCoords = null;
+    document.getElementById('geoName').value = '';
+    document.getElementById('geoPickedHint').textContent = '';
+    pickedCoords = null;
     renderGeofencesOnMap(); renderGeofenceList();
   }
   function removeGeofence(id) { geofences = geofences.filter(g => g.id !== id); localStorage.setItem('beegps_geofences', JSON.stringify(geofences)); syncFirebaseMetadata(); renderGeofencesOnMap(); renderGeofenceList(); }
@@ -1124,9 +1179,10 @@
     const now = new Date(), start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
     if (!document.getElementById('histFrom').value) document.getElementById('histFrom').value = toLocalDatetimeValue(start);
     if (!document.getElementById('histTo').value) document.getElementById('histTo').value = toLocalDatetimeValue(now);
+    document.getElementById('histSummary').textContent = '';
     openModal('historyModal');
   }
-  function clearHistoryOverlay() { if (historyLayer) { map.removeLayer(historyLayer); historyLayer = null; } lastHistoryPoints = null; renderSpeedLegend(false); }
+  function clearHistoryOverlay() { if (historyLayer) { map.removeLayer(historyLayer); historyLayer = null; } lastHistoryPoints = null; renderSpeedLegend(false); document.getElementById('histSummary').textContent = ''; }
   function drawHistoryPoints(points, colorBySpeed, fitBounds = true) {
     if (historyLayer) map.removeLayer(historyLayer);
     const layers = []; let totalMeters = 0, maxSpeed = 0;
@@ -1146,8 +1202,12 @@
   }
   async function loadHistory() {
     const dev = devices.find(d => String(d.id) === String(selectedId));
-    if (!dev) return;
+    if (!dev) return alert(t('noUnit'));
     const from = new Date(document.getElementById('histFrom').value), to = new Date(document.getElementById('histTo').value);
+    if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) {
+      document.getElementById('histSummary').textContent = 'Selecciona un rango de fechas válido.';
+      return;
+    }
     const colorBySpeed = document.getElementById('histColorBySpeed').checked;
     let points = [];
     if (config.mode === 'api') {
@@ -1159,9 +1219,10 @@
     } else {
       points = (localHistory[dev.id] || []).filter(p => p.time >= from.getTime() && p.time <= to.getTime());
     }
-    if (points.length < 2) { document.getElementById('histSummary').textContent = 'No points'; return; }
+    if (points.length < 2) { document.getElementById('histSummary').textContent = 'Sin suficientes puntos en ese rango.'; return; }
     lastHistoryPoints = points;
     drawHistoryPoints(points, colorBySpeed, true);
+    closeModal('historyModal');
   }
 
   function updateTileFilter() {
@@ -1173,7 +1234,12 @@
   function changeMapLayer(k) {
     if (!baseLayers[k]) return;
     Object.values(baseLayers).forEach(l => { if (map.hasLayer(l)) map.removeLayer(l); });
-    baseLayers[k].addTo(map); currentMapKey = k; localStorage.setItem('beegps_map_layer', k); updateTileFilter();
+    baseLayers[k].addTo(map);
+    currentMapKey = k;
+    localStorage.setItem('beegps_map_layer', k);
+    document.getElementById('mapSelector').value = k;
+    document.getElementById('mobileMapSelector').value = k;
+    updateTileFilter();
   }
 
   async function syncWithTraccar() {
@@ -1252,24 +1318,30 @@
   function toggleCustomInterval() {
     document.getElementById('srvIntervalCustom').style.display = document.getElementById('srvInterval').value === 'custom' ? 'block' : 'none';
   }
+  function runSimTick() {
+    devices.forEach(dev => {
+      if (dev.ignition && typeof dev.lat === 'number' && typeof dev.lng === 'number') {
+        dev.lat += (Math.random() - 0.35) * 0.0005;
+        dev.lng += (Math.random() - 0.35) * 0.0005;
+        dev.speed = Math.floor(25 + Math.random() * 85);
+        dev.lastUpdate = new Date().toISOString();
+      }
+    });
+    renderDevices();
+    setStatus('Simulador sincronizado', 'ok');
+  }
   function startLoop() {
     if (syncTimer) clearInterval(syncTimer);
     const ms = Math.max(2, Math.min(3600, Number(config.intervalSec) || 10)) * 1000;
     syncTimer = setInterval(async () => {
-      if (config.mode === 'sim') {
-        devices.forEach(dev => {
-          if (dev.ignition && typeof dev.lat === 'number' && typeof dev.lng === 'number') {
-            dev.lat += (Math.random() - 0.35) * 0.0005;
-            dev.lng += (Math.random() - 0.35) * 0.0005;
-            dev.speed = Math.floor(25 + Math.random() * 85);
-            dev.lastUpdate = new Date().toISOString();
-          }
-        });
-        renderDevices();
-      } else await syncWithTraccar();
+      if (config.mode === 'sim') runSimTick();
+      else await syncWithTraccar();
     }, ms);
   }
-  function manualSync() { if (config.mode === 'api') { hasCenteredOnRealFix = false; syncWithTraccar(); } }
+  function manualSync() {
+    if (config.mode === 'api') { hasCenteredOnRealFix = false; syncWithTraccar(); }
+    else runSimTick();
+  }
   function saveServerConfig() {
     const sel = document.getElementById('srvInterval').value;
     const intervalSec = sel === 'custom' ? Math.max(2, Math.min(3600, Number(document.getElementById('srvIntervalCustom').value) || 10)) : Number(sel || 10);
@@ -1290,17 +1362,45 @@
     syncFirebaseMetadata();
   }
 
-  function openModal(id) { document.getElementById(id).style.display = 'flex'; }
+  function openModal(id) { closeMobileMenu(); document.getElementById(id).style.display = 'flex'; }
   function closeModal(id) { document.getElementById(id).style.display = 'none'; }
   function toggleTheme() {
     const nextDark = document.body.getAttribute('data-theme') !== 'dark';
     document.body.setAttribute('data-theme', nextDark ? 'dark' : 'light');
+    localStorage.setItem('beegps_theme', nextDark ? 'dark' : 'light');
     document.getElementById('themeBtn').textContent = nextDark ? '☀️' : '🌙';
     updateTileFilter();
   }
 
+  document.querySelectorAll('.modal-backdrop').forEach(backdrop => {
+    backdrop.addEventListener('click', (e) => {
+      if (e.target === backdrop) backdrop.style.display = 'none';
+    });
+  });
+  document.addEventListener('click', (e) => {
+    const dd = document.getElementById('mobileMenuDropdown');
+    const btn = document.getElementById('mobileMenuBtn');
+    if (dd.classList.contains('open') && !dd.contains(e.target) && !btn.contains(e.target)) {
+      closeMobileMenu();
+    }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      closeMobileMenu();
+      document.querySelectorAll('.modal-backdrop').forEach(m => { m.style.display = 'none'; });
+    }
+  });
+
+  const savedTheme = localStorage.getItem('beegps_theme');
+  if (savedTheme === 'dark') {
+    document.body.setAttribute('data-theme', 'dark');
+    document.getElementById('themeBtn').textContent = '☀️';
+  }
+
   document.getElementById('langSelector').value = currentLang;
+  document.getElementById('mobileLangSelector').value = currentLang;
   document.getElementById('mapSelector').value = currentMapKey;
+  document.getElementById('mobileMapSelector').value = currentMapKey;
   document.getElementById('connMode').value = config.mode;
   document.getElementById('srvUrl').value = config.url;
   document.getElementById('srvProxyUrl').value = config.proxyUrl || '';
@@ -1313,6 +1413,7 @@
   else { srvInt.value = 'custom'; document.getElementById('srvIntervalCustom').style.display = 'block'; document.getElementById('srvIntervalCustom').value = savedSec; }
 
   renderGeofencesOnMap();
+  updateTileFilter();
   applyTranslations();
   startLoop();
   if (config.mode === 'api') syncWithTraccar();
