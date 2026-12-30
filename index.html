@@ -1,3 +1,5 @@
+index.html
+100%
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -650,6 +652,13 @@
     closeMobileMenu();
     if (typeof fn === 'function') fn();
   }
+  document.addEventListener('click', (e) => {
+    const dd = document.getElementById('mobileMenuDropdown');
+    const btn = document.getElementById('mobileMenuBtn');
+    if (dd && dd.classList.contains('open') && !dd.contains(e.target) && !btn.contains(e.target)) {
+      closeMobileMenu();
+    }
+  });
 
   const DEFAULT_CONFIG = {
     mode: 'api',
@@ -668,10 +677,14 @@
     { min: 101, max: null, color: '#dc2626' }
   ];
 
+  // Seguridad: la contraseña se guarda en sessionStorage (se borra al cerrar la pestaña)
+  const savedPass = sessionStorage.getItem('beegps_pass') || '';
+  const storedCfg = JSON.parse(localStorage.getItem('beegps_config')) || {};
+  let config = { ...DEFAULT_CONFIG, ...storedCfg, pass: savedPass || storedCfg.pass || '' };
+
   let devices = JSON.parse(localStorage.getItem('beegps_devices')) || [];
   let assignments = JSON.parse(localStorage.getItem('beegps_assignments')) || {};
   let selectedId = devices[0]?.id || null;
-  let config = { ...DEFAULT_CONFIG, ...(JSON.parse(localStorage.getItem('beegps_config')) || {}) };
   let speedRanges = JSON.parse(localStorage.getItem('beegps_speed_ranges')) || DEFAULT_SPEED_RANGES.map(r => ({ ...r }));
   let geofences = JSON.parse(localStorage.getItem('beegps_geofences')) || [];
   let alarmSettings = { enabled: true, maxSpeed: 80, ...(JSON.parse(localStorage.getItem('beegps_alarm_settings')) || {}) };
@@ -718,6 +731,95 @@
     openModal('geofenceModal');
   });
 
+  function escapeHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function openModal(id) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (id === 'serverModal') {
+      document.getElementById('connMode').value = config.mode || 'api';
+      document.getElementById('srvUrl').value = config.url || '';
+      document.getElementById('srvProxyUrl').value = config.proxyUrl || '';
+      document.getElementById('srvUser').value = config.user || '';
+      document.getElementById('srvPass').value = config.pass || '';
+      document.getElementById('fbSyncEnabled').checked = !!config.firebaseSync;
+      const preset = ['3', '5', '10', '15', '30', '60'];
+      const secStr = String(config.intervalSec || 10);
+      if (preset.includes(secStr)) {
+        document.getElementById('srvInterval').value = secStr;
+        document.getElementById('srvIntervalCustom').style.display = 'none';
+      } else {
+        document.getElementById('srvInterval').value = 'custom';
+        document.getElementById('srvIntervalCustom').value = secStr;
+        document.getElementById('srvIntervalCustom').style.display = 'block';
+      }
+    }
+    el.style.display = 'flex';
+  }
+  function closeModal(id) {
+    const el = document.getElementById(id);
+    if (el) el.style.display = 'none';
+  }
+
+  function toggleTheme() {
+    const root = document.documentElement;
+    const isDark = root.getAttribute('data-theme') === 'dark';
+    const next = isDark ? 'light' : 'dark';
+    root.setAttribute('data-theme', next);
+    localStorage.setItem('beegps_theme', next);
+    document.getElementById('themeBtn').textContent = next === 'dark' ? '☀️' : '🌙';
+    const pane = map.getPane('tilePane');
+    if (pane) pane.classList.toggle('dark-filter', next === 'dark');
+  }
+
+  function changeMapLayer(key) {
+    if (!baseLayers[key]) return;
+    Object.values(baseLayers).forEach(layer => { if (map.hasLayer(layer)) map.removeLayer(layer); });
+    baseLayers[key].addTo(map);
+    currentMapKey = key;
+    localStorage.setItem('beegps_map_layer', key);
+    document.getElementById('mapSelector').value = key;
+    document.getElementById('mobileMapSelector').value = key;
+  }
+
+  function toggleCustomInterval() {
+    const sel = document.getElementById('srvInterval').value;
+    document.getElementById('srvIntervalCustom').style.display = sel === 'custom' ? 'block' : 'none';
+  }
+
+  function saveServerConfig() {
+    const selInt = document.getElementById('srvInterval').value;
+    let intervalSec = selInt === 'custom' ? Number(document.getElementById('srvIntervalCustom').value || 10) : Number(selInt);
+    if (!intervalSec || intervalSec < 2) intervalSec = 2;
+
+    config = {
+      mode: document.getElementById('connMode').value,
+      url: document.getElementById('srvUrl').value.trim(),
+      proxyUrl: document.getElementById('srvProxyUrl').value.trim(),
+      user: document.getElementById('srvUser').value.trim(),
+      pass: document.getElementById('srvPass').value,
+      intervalSec,
+      firebaseSync: document.getElementById('fbSyncEnabled').checked
+    };
+
+    // Guardar contraseña solo en sessionStorage y no en localStorage
+    sessionStorage.setItem('beegps_pass', config.pass || '');
+    const configToSave = { ...config, pass: '' };
+    localStorage.setItem('beegps_config', JSON.stringify(configToSave));
+
+    document.getElementById('modeBadge').textContent = config.mode === 'sim' ? t('modeSim') : t('modeApi');
+    closeModal('serverModal');
+    restartSyncLoop();
+    manualSync();
+  }
+
   async function syncFirebaseMetadata() {
     const fb = window.BEEGpsFirebaseConfig;
     if (!config.firebaseSync || !fb || !fb.databaseURL) return;
@@ -742,6 +844,7 @@
     if (!config.user && !config.pass) return '';
     return 'Basic ' + btoa(unescape(encodeURIComponent(`${config.user}:${config.pass}`)));
   }
+
   function normalizeServerUrl(rawUrl) {
     let clean = (rawUrl || '').trim().replace(/\/+$/, '');
     if (!clean) return '';
@@ -852,7 +955,7 @@
 
     list.innerHTML = '';
     if (devices.length === 0) {
-      list.innerHTML = `<div class="empty-state">${t('statusReady')}</div>`;
+      list.innerHTML = `<div class="empty-state">${escapeHtml(t('statusReady'))}</div>`;
       updateSelectedPanel();
       return;
     }
@@ -868,15 +971,15 @@
       card.onclick = () => selectDevice(dev.id);
       card.innerHTML = `
         <div class="device-top">
-          <span class="device-name"><span class="status-dot ${dev.online ? 'online' : 'offline'}"></span>${dev.name}</span>
-          <strong>${dev.speed ?? 0} km/h</strong>
+          <span class="device-name"><span class="status-dot ${dev.online ? 'online' : 'offline'}"></span>${escapeHtml(dev.name)}</span>
+          <strong>${escapeHtml(dev.speed ?? 0)} km/h</strong>
         </div>
         <div class="device-meta">
-          <span>ID: ${dev.uniqueId || dev.id}</span>
-          <span>${hasCoords ? 'GPS OK' : t('noFix')}</span>
-          <button class="del-btn" onclick="event.stopPropagation(); removeDevice('${dev.id}')">✕</button>
+          <span>ID: ${escapeHtml(dev.uniqueId || dev.id)}</span>
+          <span>${hasCoords ? 'GPS OK' : escapeHtml(t('noFix'))}</span>
+          <button class="del-btn" onclick="event.stopPropagation(); removeDevice('${escapeHtml(dev.id)}')">✕</button>
         </div>
-        ${(info.owner || info.plate) ? `<div class="device-owner">${info.owner || ''}${info.owner && info.plate ? ' • ' : ''}${info.plate || ''}</div>` : ''}
+        ${(info.owner || info.plate) ? `<div class="device-owner">${escapeHtml(info.owner || '')}${info.owner && info.plate ? ' • ' : ''}${escapeHtml(info.plate || '')}</div>` : ''}
       `;
       list.appendChild(card);
 
@@ -885,7 +988,9 @@
         checkAlarmsForDevice(dev);
         if (!markers[dev.id]) markers[dev.id] = L.marker([dev.lat, dev.lng]).addTo(map);
         else markers[dev.id].setLatLng([dev.lat, dev.lng]);
-        markers[dev.id].bindPopup(`<strong>${dev.name}</strong><br>${info.owner || ''}<br>${dev.lat.toFixed(5)}, ${dev.lng.toFixed(5)}`);
+        markers[dev.id].bindPopup(
+          `<strong>${escapeHtml(dev.name)}</strong><br>${escapeHtml(info.owner || '')}<br>${dev.lat.toFixed(5)}, ${dev.lng.toFixed(5)}`
+        );
 
         if (isSelected) {
           routeHistory[dev.id] = routeHistory[dev.id] || [];
@@ -907,11 +1012,24 @@
   }
 
   function removeDevice(id) {
-    devices = devices.filter(d => String(d.id) !== String(id));
+    const key = String(id);
+    devices = devices.filter(d => String(d.id) !== key);
     localStorage.setItem('beegps_devices', JSON.stringify(devices));
-    if (String(selectedId) === String(id)) selectedId = devices[0]?.id || null;
+
+    if (markers[id]) {
+      map.removeLayer(markers[id]);
+      delete markers[id];
+    }
+    if (polylines[id]) {
+      map.removeLayer(polylines[id]);
+      delete polylines[id];
+    }
+    delete routeHistory[id];
+
+    if (String(selectedId) === key) selectedId = devices[0]?.id || null;
     renderDevices();
   }
+
   function selectDevice(id) { selectedId = id; renderDevices(); centerSelected(); }
 
   function updateSelectedPanel() {
@@ -1069,7 +1187,7 @@
   function renderSpeedLegend(show) {
     const box = document.getElementById('speedLegend');
     if (!show) { box.style.display = 'none'; return; }
-    document.getElementById('speedLegendRows').innerHTML = speedRanges.map(r => `<div class="legend-row"><span class="legend-swatch" style="background:${r.color};"></span><span>${formatRangeLabel(r)}</span></div>`).join('');
+    document.getElementById('speedLegendRows').innerHTML = speedRanges.map(r => `<div class="legend-row"><span class="legend-swatch" style="background:${escapeHtml(r.color)};"></span><span>${escapeHtml(formatRangeLabel(r))}</span></div>`).join('');
     box.style.display = 'block';
   }
   function openSpeedModal() { renderSpeedRangesEditor(); openModal('speedModal'); }
@@ -1078,7 +1196,7 @@
       <div class="range-row">
         <input type="number" min="0" value="${r.min ?? 0}" data-field="min" data-idx="${i}" />
         <input type="number" min="0" value="${r.max ?? ''}" data-field="max" data-idx="${i}" placeholder="∞" />
-        <input type="color" value="${r.color || '#2563eb'}" data-field="color" data-idx="${i}" />
+        <input type="color" value="${escapeHtml(r.color || '#2563eb')}" data-field="color" data-idx="${i}" />
         <button class="del-btn" onclick="speedRanges.splice(${i},1);renderSpeedRangesEditor()">✕</button>
       </div>
     `).join('');
@@ -1117,307 +1235,308 @@
     if (!alarmBeepInterval) { playBeep(); alarmBeepInterval = setInterval(playBeep, 900); }
   }
   function silenceAlarm() { document.getElementById('alarmBanner').style.display = 'none'; if (alarmBeepInterval) { clearInterval(alarmBeepInterval); alarmBeepInterval = null; } }
+
   function checkAlarmsForDevice(dev) {
     if (typeof dev.lat !== 'number' || typeof dev.lng !== 'number') return;
     geofences.forEach(geo => {
       const inside = distanceMeters(dev.lat, dev.lng, geo.lat, geo.lng) <= geo.radius;
-      const key = `${dev.id}_${geo.id}`, prev = geofenceState[key];
+      const stateKey = `${dev.id}_${geo.id}`;
+      const prev = geofenceState[stateKey];
       if (prev !== undefined && prev !== inside) {
-        if (prev && !inside && (geo.rule === 'exit' || geo.rule === 'both')) triggerAlarm(`${dev.name} EXIT "${geo.name}"`);
-        if (!prev && inside && (geo.rule === 'enter' || geo.rule === 'both')) triggerAlarm(`${dev.name} ENTER "${geo.name}"`);
+        if (!inside && (geo.rule === 'exit' || geo.rule === 'both')) {
+          triggerAlarm(`${dev.name} salió de geocerca "${geo.name}"`);
+        } else if (inside && (geo.rule === 'enter' || geo.rule === 'both')) {
+          triggerAlarm(`${dev.name} entró a geocerca "${geo.name}"`);
+        }
       }
-      geofenceState[key] = inside;
+      geofenceState[stateKey] = inside;
     });
+
     const maxSpd = Number(alarmSettings.maxSpeed || 0);
-    if (maxSpd > 0 && (dev.speed || 0) > maxSpd) {
+    if (maxSpd > 0 && Number(dev.speed || 0) > maxSpd) {
       const now = Date.now();
       if (!lastSpeedAlarmTime[dev.id] || now - lastSpeedAlarmTime[dev.id] > 60000) {
         lastSpeedAlarmTime[dev.id] = now;
-        triggerAlarm(`${dev.name} ${dev.speed} km/h`);
+        triggerAlarm(`${dev.name} excedió ${maxSpd} km/h (${dev.speed} km/h)`);
       }
     }
   }
-  function openAlarmModal() { document.getElementById('alarmEnabled').checked = !!alarmSettings.enabled; document.getElementById('alarmMaxSpeed').value = alarmSettings.maxSpeed ?? 80; renderAlarmLogs(); openModal('alarmModal'); }
-  function saveAlarmSettings() { alarmSettings.enabled = document.getElementById('alarmEnabled').checked; alarmSettings.maxSpeed = Number(document.getElementById('alarmMaxSpeed').value || 0); localStorage.setItem('beegps_alarm_settings', JSON.stringify(alarmSettings)); closeModal('alarmModal'); }
-  function renderAlarmLogs() { document.getElementById('alarmLogList').innerHTML = alarmLogs.length ? alarmLogs.map(l => `<div class="list-item"><div><strong>${l.msg}</strong><small>${l.time}</small></div></div>`).join('') : `<div class="hint">-</div>`; }
-  function clearAlarmLog() { alarmLogs = []; localStorage.setItem('beegps_alarm_logs', '[]'); renderAlarmLogs(); }
 
-  function renderGeofencesOnMap() {
-    Object.values(geofenceLayers).forEach(l => map.removeLayer(l)); geofenceLayers = {};
-    geofences.forEach(g => {
-      const color = g.rule === 'enter' ? '#16a34a' : g.rule === 'both' ? '#d97706' : '#dc2626';
-      geofenceLayers[g.id] = L.circle([g.lat, g.lng], { radius: g.radius, color, fillColor: color, fillOpacity: 0.14, weight: 2 }).addTo(map).bindPopup(`⭕ ${g.name}`);
-    });
+  function openAlarmModal() {
+    document.getElementById('alarmEnabled').checked = !!alarmSettings.enabled;
+    document.getElementById('alarmMaxSpeed').value = alarmSettings.maxSpeed ?? 80;
+    renderAlarmLogs();
+    openModal('alarmModal');
   }
-  function renderGeofenceList() {
-    document.getElementById('geofenceList').innerHTML = geofences.length ? geofences.map(g => `<div class="list-item"><div><strong>⭕ ${g.name}</strong><small>${g.radius} m • ${g.rule}</small></div><button class="del-btn" onclick="removeGeofence('${g.id}')">✕</button></div>`).join('') : `<div class="hint">-</div>`;
+  function saveAlarmSettings() {
+    alarmSettings = {
+      enabled: document.getElementById('alarmEnabled').checked,
+      maxSpeed: Number(document.getElementById('alarmMaxSpeed').value || 0)
+    };
+    localStorage.setItem('beegps_alarm_settings', JSON.stringify(alarmSettings));
+    closeModal('alarmModal');
   }
-  function openGeofenceModal() { pickedCoords = null; renderGeofenceList(); openModal('geofenceModal'); }
-  function startMapPickForGeofence() { pickingGeofence = true; closeModal('geofenceModal'); setStatus('Toca un punto en el mapa para fijar la geocerca...', 'warn'); }
+  function renderAlarmLogs() {
+    const el = document.getElementById('alarmLogList');
+    if (!el) return;
+    if (alarmLogs.length === 0) {
+      el.innerHTML = '<div class="hint" style="padding:8px 0;">Sin alertas registradas.</div>';
+      return;
+    }
+    el.innerHTML = alarmLogs.map(l => `<div class="list-item"><div><strong>${escapeHtml(l.msg)}</strong><small>${escapeHtml(l.time)}</small></div></div>`).join('');
+  }
+  function clearAlarmLog() {
+    alarmLogs = [];
+    localStorage.setItem('beegps_alarm_logs', JSON.stringify(alarmLogs));
+    renderAlarmLogs();
+  }
+
+  function openGeofenceModal() {
+    renderGeofences();
+    openModal('geofenceModal');
+  }
+  function startMapPickForGeofence() {
+    closeModal('geofenceModal');
+    pickingGeofence = true;
+    setStatus('Haz clic en el mapa para fijar el centro de la geocerca.', 'warn');
+  }
   function createGeofenceFromGPS() {
     const name = document.getElementById('geoName').value.trim();
     const radius = Number(document.getElementById('geoRadius').value || 200);
     const rule = document.getElementById('geoRule').value;
     if (!name) return alert('Escribe un nombre para la geocerca.');
     const dev = devices.find(d => String(d.id) === String(selectedId));
-    const lat = pickedCoords ? pickedCoords.lat : (typeof dev?.lat === 'number' ? dev.lat : map.getCenter().lat);
-    const lng = pickedCoords ? pickedCoords.lng : (typeof dev?.lng === 'number' ? dev.lng : map.getCenter().lng);
-    geofences.push({ id: 'geo_' + Date.now(), name, lat, lng, radius, rule });
-    localStorage.setItem('beegps_geofences', JSON.stringify(geofences));
-    syncFirebaseMetadata();
+    const lat = pickedCoords ? pickedCoords.lat : (dev && typeof dev.lat === 'number' ? dev.lat : map.getCenter().lat);
+    const lng = pickedCoords ? pickedCoords.lng : (dev && typeof dev.lng === 'number' ? dev.lng : map.getCenter().lng);
+    geofences.push({ id: 'g_' + Date.now(), name, lat, lng, radius, rule });
+    pickedCoords = null;
     document.getElementById('geoName').value = '';
     document.getElementById('geoPickedHint').textContent = '';
-    pickedCoords = null;
-    renderGeofencesOnMap(); renderGeofenceList();
+    localStorage.setItem('beegps_geofences', JSON.stringify(geofences));
+    syncFirebaseMetadata();
+    renderGeofences();
   }
-  function removeGeofence(id) { geofences = geofences.filter(g => g.id !== id); localStorage.setItem('beegps_geofences', JSON.stringify(geofences)); syncFirebaseMetadata(); renderGeofencesOnMap(); renderGeofenceList(); }
+  function removeGeofence(id) {
+    geofences = geofences.filter(g => g.id !== id);
+    if (geofenceLayers[id]) { map.removeLayer(geofenceLayers[id]); delete geofenceLayers[id]; }
+    localStorage.setItem('beegps_geofences', JSON.stringify(geofences));
+    syncFirebaseMetadata();
+    renderGeofences();
+  }
+  function renderGeofences() {
+    const list = document.getElementById('geofenceList');
+    const activeIds = new Set(geofences.map(g => g.id));
+    Object.keys(geofenceLayers).forEach(id => { if (!activeIds.has(id)) { map.removeLayer(geofenceLayers[id]); delete geofenceLayers[id]; } });
+    if (list) {
+      list.innerHTML = geofences.map(g => `
+        <div class="list-item">
+          <div><strong>${escapeHtml(g.name)}</strong><small>${escapeHtml(g.radius)} m • ${escapeHtml(g.rule)}</small></div>
+          <button class="del-btn" onclick="removeGeofence('${escapeHtml(g.id)}')">✕</button>
+        </div>
+      `).join('') || '<div class="hint">Sin geocercas creadas.</div>';
+    }
+    geofences.forEach(g => {
+      if (!geofenceLayers[g.id]) {
+        geofenceLayers[g.id] = L.circle([g.lat, g.lng], { radius: g.radius, color: '#2563eb', fillOpacity: 0.12 }).addTo(map);
+        geofenceLayers[g.id].bindPopup(`<strong>${escapeHtml(g.name)}</strong> (${escapeHtml(g.radius)} m)`);
+      }
+    });
+  }
 
-  function toLocalDatetimeValue(d) { const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; }
+  function toDatetimeLocal(d) {
+    const pad = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
   function openHistoryModal() {
     const dev = devices.find(d => String(d.id) === String(selectedId));
     document.getElementById('histDeviceName').value = dev ? `${dev.name} (${dev.uniqueId || dev.id})` : t('noUnit');
-    const now = new Date(), start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
-    if (!document.getElementById('histFrom').value) document.getElementById('histFrom').value = toLocalDatetimeValue(start);
-    if (!document.getElementById('histTo').value) document.getElementById('histTo').value = toLocalDatetimeValue(now);
-    document.getElementById('histSummary').textContent = '';
+    const now = new Date();
+    const start = new Date(now.getTime() - 6 * 3600 * 1000);
+    if (!document.getElementById('histFrom').value) document.getElementById('histFrom').value = toDatetimeLocal(start);
+    if (!document.getElementById('histTo').value) document.getElementById('histTo').value = toDatetimeLocal(now);
     openModal('historyModal');
   }
-  function clearHistoryOverlay() { if (historyLayer) { map.removeLayer(historyLayer); historyLayer = null; } lastHistoryPoints = null; renderSpeedLegend(false); document.getElementById('histSummary').textContent = ''; }
-  function drawHistoryPoints(points, colorBySpeed, fitBounds = true) {
-    if (historyLayer) map.removeLayer(historyLayer);
-    const layers = []; let totalMeters = 0, maxSpeed = 0;
-    for (let i = 1; i < points.length; i++) {
-      const p1 = points[i - 1], p2 = points[i], spd = Number(p2.speed ?? p1.speed ?? 0);
-      if (spd > maxSpeed) maxSpeed = spd;
-      totalMeters += distanceMeters(p1.lat, p1.lng, p2.lat, p2.lng);
-      const r = getSpeedRangeFor(spd);
-      layers.push(L.polyline([[p1.lat, p1.lng], [p2.lat, p2.lng]], { color: colorBySpeed ? r.color : '#7c3aed', weight: 5, opacity: 0.92 }).bindPopup(`${spd} km/h`));
+  function clearHistoryOverlay() {
+    if (historyLayer) { map.removeLayer(historyLayer); historyLayer = null; }
+    lastHistoryPoints = null;
+    renderSpeedLegend(false);
+    document.getElementById('histSummary').textContent = '';
+  }
+  function drawHistoryPoints(points, colorBySpeed, fit = true) {
+    if (historyLayer) { map.removeLayer(historyLayer); historyLayer = null; }
+    if (!points || points.length < 2) { renderSpeedLegend(false); return; }
+    lastHistoryPoints = points;
+    const group = L.layerGroup();
+    if (colorBySpeed) {
+      for (let i = 1; i < points.length; i++) {
+        const p1 = points[i - 1], p2 = points[i];
+        const color = getSpeedRangeFor(p2.speed).color;
+        L.polyline([[p1.lat, p1.lng], [p2.lat, p2.lng]], { color, weight: 5, opacity: 0.9 }).addTo(group);
+      }
+      renderSpeedLegend(true);
+    } else {
+      L.polyline(points.map(p => [p.lat, p.lng]), { color: '#2563eb', weight: 4 }).addTo(group);
+      renderSpeedLegend(false);
     }
-    layers.push(L.circleMarker([points[0].lat, points[0].lng], { radius: 7, color: '#16a34a', fillOpacity: 1 }));
-    layers.push(L.circleMarker([points[points.length - 1].lat, points[points.length - 1].lng], { radius: 7, color: '#dc2626', fillOpacity: 1 }));
-    historyLayer = L.layerGroup(layers).addTo(map);
-    renderSpeedLegend(colorBySpeed);
-    if (fitBounds) map.fitBounds(L.latLngBounds(points.map(p => [p.lat, p.lng])), { padding: [30, 30] });
-    document.getElementById('histSummary').textContent = `${points.length} pts • ${(totalMeters / 1000).toFixed(2)} km • Max ${maxSpeed} km/h`;
+    historyLayer = group.addTo(map);
+    if (fit) map.fitBounds(L.latLngBounds(points.map(p => [p.lat, p.lng])), { padding: [30, 30] });
   }
   async function loadHistory() {
     const dev = devices.find(d => String(d.id) === String(selectedId));
     if (!dev) return alert(t('noUnit'));
-    const from = new Date(document.getElementById('histFrom').value), to = new Date(document.getElementById('histTo').value);
-    if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) {
-      document.getElementById('histSummary').textContent = 'Selecciona un rango de fechas válido.';
+    const colorBySpeed = document.getElementById('histColorBySpeed').checked;
+    const fromVal = document.getElementById('histFrom').value;
+    const toVal = document.getElementById('histTo').value;
+    const summary = document.getElementById('histSummary');
+
+    if (config.mode === 'sim' || !normalizeServerUrl(config.url)) {
+      const pts = localHistory[dev.id] || [];
+      if (pts.length < 2) { summary.textContent = 'No hay suficientes puntos locales registrados todavía.'; return; }
+      drawHistoryPoints(pts, colorBySpeed, true);
+      summary.textContent = `Puntos locales cargados: ${pts.length}`;
       return;
     }
-    const colorBySpeed = document.getElementById('histColorBySpeed').checked;
-    let points = [];
-    if (config.mode === 'api') {
-      try {
-        const res = await fetch(buildApiUrl(`/api/reports/route?deviceId=${encodeURIComponent(dev.id)}&from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}`), { headers: getAuthHeader() ? { 'Authorization': getAuthHeader() } : {} });
-        if (!res.ok) { document.getElementById('histSummary').textContent = `HTTP ${res.status}`; return; }
-        points = (await res.json()).map(p => ({ lat: p.latitude, lng: p.longitude, speed: Math.round((p.speed || 0) * 1.852) }));
-      } catch (e) { document.getElementById('histSummary').textContent = 'CORS / Network error'; return; }
-    } else {
-      points = (localHistory[dev.id] || []).filter(p => p.time >= from.getTime() && p.time <= to.getTime());
-    }
-    if (points.length < 2) { document.getElementById('histSummary').textContent = 'Sin suficientes puntos en ese rango.'; return; }
-    lastHistoryPoints = points;
-    drawHistoryPoints(points, colorBySpeed, true);
-    closeModal('historyModal');
-  }
 
-  function updateTileFilter() {
-    const isDark = document.body.getAttribute('data-theme') === 'dark';
-    const isSat = currentMapKey === 'google_hybrid' || currentMapKey === 'esri_sat';
-    const pane = map.getPane('tilePane');
-    if (pane) pane.classList.toggle('dark-filter', isDark && !isSat);
-  }
-  function changeMapLayer(k) {
-    if (!baseLayers[k]) return;
-    Object.values(baseLayers).forEach(l => { if (map.hasLayer(l)) map.removeLayer(l); });
-    baseLayers[k].addTo(map);
-    currentMapKey = k;
-    localStorage.setItem('beegps_map_layer', k);
-    document.getElementById('mapSelector').value = k;
-    document.getElementById('mobileMapSelector').value = k;
-    updateTileFilter();
+    try {
+      const fromIso = new Date(fromVal).toISOString();
+      const toIso = new Date(toVal).toISOString();
+      const url = buildApiUrl(`/api/reports/route?deviceId=${encodeURIComponent(dev.id)}&from=${encodeURIComponent(fromIso)}&to=${encodeURIComponent(toIso)}`);
+      const res = await fetch(url, {
+        headers: Object.assign({ 'Accept': 'application/json' }, getAuthHeader() ? { 'Authorization': getAuthHeader() } : {})
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      const pts = (Array.isArray(data) ? data : []).map(p => ({
+        lat: p.latitude, lng: p.longitude, speed: Math.round((p.speed || 0) * 1.852), time: p.fixTime || p.deviceTime
+      })).filter(p => typeof p.lat === 'number' && typeof p.lng === 'number');
+      if (pts.length < 2) {
+        const localPts = localHistory[dev.id] || [];
+        if (localPts.length >= 2) {
+          drawHistoryPoints(localPts, colorBySpeed, true);
+          summary.textContent = `Sin ruta en Traccar; mostrando ${localPts.length} puntos locales.`;
+        } else {
+          summary.textContent = 'Sin puntos de trayectoria en ese rango.';
+        }
+        return;
+      }
+      drawHistoryPoints(pts, colorBySpeed, true);
+      summary.textContent = `Trayectoria cargada: ${pts.length} puntos.`;
+    } catch (e) {
+      summary.textContent = `Error al cargar historial: ${e.message}`;
+    }
   }
 
   async function syncWithTraccar() {
-    const baseUrl = normalizeServerUrl(config.url);
-    if (config.mode !== 'api') return;
-    if (!baseUrl || !config.user || !config.pass) {
-      setStatus('401 / Falta configurar URL, usuario o contraseña', 'warn');
+    if (config.mode === 'sim') {
+      devices.forEach(dev => {
+        if (typeof dev.lat !== 'number' || typeof dev.lng !== 'number') return;
+        if (dev.ignition) {
+          dev.lat += (Math.random() - 0.5) * 0.0008;
+          dev.lng += (Math.random() - 0.5) * 0.0008;
+          dev.speed = Math.max(0, Math.min(115, (dev.speed || 35) + Math.round((Math.random() - 0.5) * 14)));
+          dev.odometerKm = (dev.odometerKm || 0) + 0.05;
+        }
+        dev.lastUpdate = new Date().toISOString();
+        dev.online = true;
+      });
+      localStorage.setItem('beegps_devices', JSON.stringify(devices));
+      renderDevices();
+      setStatus('Simulador activo', 'ok');
       return;
     }
+
+    const baseUrl = normalizeServerUrl(config.url);
+    if (!baseUrl) {
+      setStatus(t('statusReady'), '');
+      return;
+    }
+
+    const headers = Object.assign({ 'Accept': 'application/json' }, getAuthHeader() ? { 'Authorization': getAuthHeader() } : {});
     try {
-      const headers = getAuthHeader() ? { 'Authorization': getAuthHeader() } : {};
       const [devRes, posRes] = await Promise.all([
-        fetch(buildApiUrl('/api/devices'), { headers, cache: 'no-store' }),
-        fetch(buildApiUrl('/api/positions'), { headers, cache: 'no-store' })
+        fetch(buildApiUrl('/api/devices'), { headers }),
+        fetch(buildApiUrl('/api/positions'), { headers })
       ]);
       if (devRes.status === 401 || posRes.status === 401) {
-        setStatus('Error 401: usuario o contraseña incorrectos en Traccar', 'err');
+        setStatus('401 — Revisa usuario y contraseña de Traccar en Servidor.', 'err');
         return;
       }
       if (!devRes.ok || !posRes.ok) {
-        setStatus(`Error HTTP ${devRes.status}/${posRes.status} del servidor`, 'err');
+        setStatus(`Error HTTP (${devRes.status}/${posRes.status})`, 'err');
         return;
       }
+      const remoteDevices = await devRes.json();
+      const remotePositions = await posRes.json();
+      const posByDev = {};
+      (Array.isArray(remotePositions) ? remotePositions : []).forEach(p => { posByDev[p.deviceId] = p; });
 
-      const traccarDevices = await devRes.json();
-      const positions = await posRes.json();
-      const posMap = new Map(positions.map(p => [String(p.deviceId), p]));
-      const prevSelected = selectedId;
-
-      devices = traccarDevices.map(td => {
-        const pos = posMap.get(String(td.id));
-        const hasPos = pos && typeof pos.latitude === 'number' && typeof pos.longitude === 'number';
-        const fixTime = pos?.fixTime || null;
-        const fixAgeMin = fixTime ? Math.floor((Date.now() - new Date(fixTime).getTime()) / 60000) : null;
-        const info = assignments[String(td.uniqueId || td.id)] || {};
+      devices = (Array.isArray(remoteDevices) ? remoteDevices : []).map(d => {
+        const p = posByDev[d.id] || {};
+        const attrs = p.attributes || {};
+        const info = assignments[String(d.uniqueId || d.id)] || {};
         return {
-          id: td.id,
-          uniqueId: td.uniqueId,
-          name: td.name,
-          model: td.model || 'Tianqin',
-          iccid: info.iccid || '',
-          lat: hasPos ? pos.latitude : null,
-          lng: hasPos ? pos.longitude : null,
-          speed: hasPos ? Math.round((pos.speed || 0) * 1.852) : 0,
-          ignition: pos?.attributes?.ignition ?? false,
-          battery: pos?.attributes?.batteryLevel ?? '-',
-          odometerKm: typeof pos?.attributes?.totalDistance === 'number' ? pos.attributes.totalDistance / 1000 : null,
-          lastUpdate: fixTime || td.lastUpdate || null,
-          fixTime,
-          fixAgeMin,
-          online: td.status === 'online'
+          id: d.id,
+          uniqueId: d.uniqueId,
+          name: d.name,
+          model: p.protocol || d.model || 'Tianqin',
+          iccid: info.iccid || attrs.iccid || '',
+          lat: typeof p.latitude === 'number' ? p.latitude : null,
+          lng: typeof p.longitude === 'number' ? p.longitude : null,
+          speed: typeof p.speed === 'number' ? Math.round(p.speed * 1.852) : 0,
+          ignition: !!attrs.ignition,
+          battery: attrs.batteryLevel ?? (typeof attrs.battery === 'number' ? attrs.battery : '-'),
+          odometerKm: typeof attrs.totalDistance === 'number' ? attrs.totalDistance / 1000 : null,
+          lastUpdate: p.fixTime || p.deviceTime || d.lastUpdate || null,
+          online: d.status === 'online'
         };
       });
 
-      selectedId = (prevSelected && devices.some(d => String(d.id) === String(prevSelected))) ? prevSelected : (devices[0]?.id || null);
       localStorage.setItem('beegps_devices', JSON.stringify(devices));
       renderDevices();
 
-      const sel = devices.find(d => String(d.id) === String(selectedId));
-      if (sel && sel.fixAgeMin !== null && sel.fixAgeMin > 5) {
-        setStatus(`⚠ Sin reporte nuevo: última posición del GPS hace ${sel.fixAgeMin} min`, 'warn');
-      } else {
-        const conPos = devices.filter(d => typeof d.lat === 'number').length;
-        setStatus(`Traccar OK — ${devices.length} equipos / ${conPos} con GPS`, conPos > 0 ? 'ok' : 'warn');
+      const sel = devices.find(d => String(d.id) === String(selectedId)) || devices[0];
+      if (sel && !hasCenteredOnRealFix && typeof sel.lat === 'number' && typeof sel.lng === 'number') {
+        hasCenteredOnRealFix = true;
+        map.setView([sel.lat, sel.lng], 15);
       }
 
-      if (!hasCenteredOnRealFix && devices.some(d => typeof d.lat === 'number')) {
-        centerSelected();
-        hasCenteredOnRealFix = true;
+      if (sel && sel.lastUpdate) {
+        const mins = Math.max(0, Math.floor((Date.now() - new Date(sel.lastUpdate).getTime()) / 60000));
+        if (mins >= 15) setStatus(`⚠️ Sin reporte nuevo: última posición del GPS hace ${mins} min`, 'warn');
+        else setStatus(`Conectado a Traccar (${devices.length} unidad${devices.length === 1 ? '' : 'es'})`, 'ok');
+      } else {
+        setStatus(`Conectado a Traccar (${devices.length} unidad${devices.length === 1 ? '' : 'es'})`, 'ok');
       }
     } catch (e) {
-      setStatus('Error de red / CORS al consultar Traccar (mostrando última caché)', 'err');
+      setStatus('Error de red o CORS. Configura el Proxy CORS en Servidor si es necesario.', 'err');
     }
   }
 
-  function toggleCustomInterval() {
-    document.getElementById('srvIntervalCustom').style.display = document.getElementById('srvInterval').value === 'custom' ? 'block' : 'none';
-  }
-  function runSimTick() {
-    devices.forEach(dev => {
-      if (dev.ignition && typeof dev.lat === 'number' && typeof dev.lng === 'number') {
-        dev.lat += (Math.random() - 0.35) * 0.0005;
-        dev.lng += (Math.random() - 0.35) * 0.0005;
-        dev.speed = Math.floor(25 + Math.random() * 85);
-        dev.lastUpdate = new Date().toISOString();
-      }
-    });
-    renderDevices();
-    setStatus('Simulador sincronizado', 'ok');
-  }
-  function startLoop() {
+  function manualSync() { syncWithTraccar(); }
+  function restartSyncLoop() {
     if (syncTimer) clearInterval(syncTimer);
-    const ms = Math.max(2, Math.min(3600, Number(config.intervalSec) || 10)) * 1000;
-    syncTimer = setInterval(async () => {
-      if (config.mode === 'sim') runSimTick();
-      else await syncWithTraccar();
-    }, ms);
+    const ms = Math.max(2000, Number(config.intervalSec || 10) * 1000);
+    syncTimer = setInterval(syncWithTraccar, ms);
   }
-  function manualSync() {
-    if (config.mode === 'api') { hasCenteredOnRealFix = false; syncWithTraccar(); }
-    else runSimTick();
-  }
-  function saveServerConfig() {
-    const sel = document.getElementById('srvInterval').value;
-    const intervalSec = sel === 'custom' ? Math.max(2, Math.min(3600, Number(document.getElementById('srvIntervalCustom').value) || 10)) : Number(sel || 10);
-    config = {
-      mode: document.getElementById('connMode').value,
-      url: normalizeServerUrl(document.getElementById('srvUrl').value),
-      proxyUrl: normalizeServerUrl(document.getElementById('srvProxyUrl').value),
-      user: document.getElementById('srvUser').value.trim(),
-      pass: document.getElementById('srvPass').value,
-      intervalSec,
-      firebaseSync: document.getElementById('fbSyncEnabled').checked
-    };
-    localStorage.setItem('beegps_config', JSON.stringify(config));
-    closeModal('serverModal');
+
+  (function init() {
+    const savedTheme = localStorage.getItem('beegps_theme') || 'light';
+    document.documentElement.setAttribute('data-theme', savedTheme);
+    document.getElementById('themeBtn').textContent = savedTheme === 'dark' ? '☀️' : '🌙';
+    const pane = map.getPane('tilePane');
+    if (pane && savedTheme === 'dark') pane.classList.add('dark-filter');
+
+    document.getElementById('mapSelector').value = currentMapKey;
+    document.getElementById('mobileMapSelector').value = currentMapKey;
+    document.getElementById('langSelector').value = currentLang;
+    document.getElementById('mobileLangSelector').value = currentLang;
+
     applyTranslations();
-    startLoop();
-    if (config.mode === 'api') syncWithTraccar();
-    syncFirebaseMetadata();
-  }
-
-  function openModal(id) { closeMobileMenu(); document.getElementById(id).style.display = 'flex'; }
-  function closeModal(id) { document.getElementById(id).style.display = 'none'; }
-  function toggleTheme() {
-    const nextDark = document.body.getAttribute('data-theme') !== 'dark';
-    document.body.setAttribute('data-theme', nextDark ? 'dark' : 'light');
-    localStorage.setItem('beegps_theme', nextDark ? 'dark' : 'light');
-    document.getElementById('themeBtn').textContent = nextDark ? '☀️' : '🌙';
-    updateTileFilter();
-  }
-
-  document.querySelectorAll('.modal-backdrop').forEach(backdrop => {
-    backdrop.addEventListener('click', (e) => {
-      if (e.target === backdrop) backdrop.style.display = 'none';
-    });
-  });
-  document.addEventListener('click', (e) => {
-    const dd = document.getElementById('mobileMenuDropdown');
-    const btn = document.getElementById('mobileMenuBtn');
-    if (dd.classList.contains('open') && !dd.contains(e.target) && !btn.contains(e.target)) {
-      closeMobileMenu();
-    }
-  });
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      closeMobileMenu();
-      document.querySelectorAll('.modal-backdrop').forEach(m => { m.style.display = 'none'; });
-    }
-  });
-
-  const savedTheme = localStorage.getItem('beegps_theme');
-  if (savedTheme === 'dark') {
-    document.body.setAttribute('data-theme', 'dark');
-    document.getElementById('themeBtn').textContent = '☀️';
-  }
-
-  document.getElementById('langSelector').value = currentLang;
-  document.getElementById('mobileLangSelector').value = currentLang;
-  document.getElementById('mapSelector').value = currentMapKey;
-  document.getElementById('mobileMapSelector').value = currentMapKey;
-  document.getElementById('connMode').value = config.mode;
-  document.getElementById('srvUrl').value = config.url;
-  document.getElementById('srvProxyUrl').value = config.proxyUrl || '';
-  document.getElementById('srvUser').value = config.user;
-  document.getElementById('srvPass').value = config.pass || '';
-  document.getElementById('fbSyncEnabled').checked = !!config.firebaseSync;
-  const savedSec = String(config.intervalSec || 10);
-  const srvInt = document.getElementById('srvInterval');
-  if ([...srvInt.options].some(o => o.value === savedSec)) srvInt.value = savedSec;
-  else { srvInt.value = 'custom'; document.getElementById('srvIntervalCustom').style.display = 'block'; document.getElementById('srvIntervalCustom').value = savedSec; }
-
-  renderGeofencesOnMap();
-  updateTileFilter();
-  applyTranslations();
-  startLoop();
-  if (config.mode === 'api') syncWithTraccar();
-  else setStatus(t('statusReady'), 'warn');
+    renderGeofences();
+    restartSyncLoop();
+    syncWithTraccar();
+  })();
 </script>
 </body>
 </html>
+Displaying index.html.
