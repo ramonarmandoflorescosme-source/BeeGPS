@@ -1694,7 +1694,28 @@ if (window.applyVehicleIconToMarker) {
     }
     return null;
   }
+function saveDeviceVehicleIcon(device, emoji) {
+  if (!device || !emoji) return;
+  let saved = {};
+  try {
+    saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') || {};
+  } catch (e) {
+    saved = {};
+  }
 
+  if (device.id !== undefined && device.id !== null) {
+    saved[String(device.id)] = emoji;
+  }
+  if (device.uniqueId !== undefined && device.uniqueId !== null) {
+    saved[String(device.uniqueId)] = emoji;
+  }
+
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+
+  if (typeof markers !== 'undefined' && device.id !== undefined && markers[device.id] && window.applyVehicleIconToMarker) {
+    window.applyVehicleIconToMarker(markers[device.id], device);
+  }
+}
   window.getSavedVehicleIcon = function (deviceOrId) {
     const saved = readIcons();
     if (deviceOrId && typeof deviceOrId === 'object') {
@@ -1707,32 +1728,7 @@ if (window.applyVehicleIconToMarker) {
     return ICONS[firstKey ? saved[firstKey] : 'moto'] || ICONS.moto;
   };
 
-  window.applyVehicleIconToMarker = function (marker, deviceOrId) {
-    if (!marker || typeof L === 'undefined') return;
-    const devObj = (deviceOrId && typeof deviceOrId === 'object')
-      ? deviceOrId
-      : (typeof devices !== 'undefined'
-          ? devices.find(d => String(d.id) === String(deviceOrId) || String(d.uniqueId) === String(deviceOrId))
-          : null);
-
-    const emoji = window.getSavedVehicleIcon(devObj || deviceOrId);
-    let engineBadge = '⚪';
-    let ringColor = '#64748b';
-    if (devObj?.engineCut) {
-      engineBadge = '🛑';
-      ringColor = '#dc2626';
-    } else if (devObj?.ignition || Number(devObj?.speed || 0) > 2) {
-      engineBadge = '🟢';
-      ringColor = '#16a34a';
-    }
-
-    marker.setIcon(L.divIcon({
-      html: `<div class="park-emoji-marker" style="position:relative;display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:50%;border:2px solid ${ringColor};background:rgba(15,23,42,0.75);"><span>${emoji}</span><span style="position:absolute;right:-4px;bottom:-4px;font-size:13px;line-height:1;">${engineBadge}</span></div>`,
-      className: '',
-      iconSize: [38, 38],
-      iconAnchor: [19, 19]
-    }));
-  };
+  
 
   const idInput = document.getElementById('gpsDeviceId');
   const sel = document.getElementById('gpsVehicleIcon');
@@ -1748,12 +1744,28 @@ if (window.applyVehicleIconToMarker) {
     if (status) status.textContent = `${ICONS[key]} guardado (${id})`;
   }
 
-  btn.addEventListener('click', () => {
-    const id = (idInput.value || 'unidad_1').trim();
-    const saved = readIcons();
-    saved[id] = sel.value;
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
-    syncUI();
+ const id = (idInput.value || 'unidad_1').trim();
+const key = sel.value || 'moto';
+const emoji = ICONS[key] || ICONS.moto;
+const saved = readIcons();
+
+saved[id] = key;
+
+if (typeof devices !== 'undefined' && Array.isArray(devices)) {
+  devices.forEach((d) => {
+    if (String(d.id) === id || String(d.uniqueId) === id || id === 'unidad_1') {
+      if (d.id !== undefined && d.id !== null) saved[String(d.id)] = key;
+      if (d.uniqueId !== undefined && d.uniqueId !== null) saved[String(d.uniqueId)] = key;
+      if (typeof saveDeviceVehicleIcon === 'function') {
+        saveDeviceVehicleIcon(d, emoji);
+      }
+    }
+  });
+}
+
+localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+syncUI();
+if (typeof renderDevices === 'function') renderDevices();
 
     const markerKeys = (typeof markers !== 'undefined') ? Object.keys(markers) : [];
     if (markerKeys.length === 0) {
@@ -1787,7 +1799,6 @@ if (window.applyVehicleIconToMarker) {
   });
 
   syncUI();
-})();
 </script>
 </body>
 </html>
