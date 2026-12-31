@@ -235,6 +235,38 @@
       .del-btn, .pager button { min-width: 36px; min-height: 34px; }
       .speed-legend { bottom: 86px; right: 10px; }
     }
+    .vehicle-picker-bar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+.vehicle-picker-bar select,
+.vehicle-picker-bar input,
+.vehicle-picker-bar button {
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 13px;
+}
+.vehicle-picker-bar button {
+  background: var(--primary);
+  color: #fff;
+  border-color: var(--primary);
+  font-weight: 600;
+  cursor: pointer;
+}
+.park-emoji-marker {
+  font-size: 30px;
+  line-height: 1;
+  text-align: center;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.45));
+}
   </style>
 </head>
 <body>
@@ -267,7 +299,28 @@
     <button onclick="toggleTheme()" id="themeBtn">🌙</button>
   </div>
 </header>
-
+<div class="vehicle-picker-bar" id="vehiclePickerBar">
+  <input id="gpsDeviceId" type="text" value="unidad_1" placeholder="ID GPS / Moto / Carro" />
+  <select id="gpsVehicleIcon">
+    <option value="moto">🏍️ Moto</option>
+    <option value="pasola">🛵 Pasola</option>
+    <option value="carro">🚗 Carro</option>
+    <option value="suv">🚙 SUV / Jeepeta</option>
+    <option value="taxi">🚕 Taxi</option>
+    <option value="van">🚐 Van</option>
+    <option value="bus">🚌 Autobús</option>
+    <option value="pickup">🛻 Pickup</option>
+    <option value="camion">🚚 Camión</option>
+    <option value="trailer">🚛 Tráiler</option>
+    <option value="grua">🏗️ Grúa</option>
+    <option value="pesado">🚜 Pesado</option>
+    <option value="barco">🚢 Barco</option>
+    <option value="bici">🚲 Bicicleta</option>
+    <option value="pin">📍 Pin</option>
+  </select>
+  <button type="button" id="saveVehicleIconBtn">Guardar ícono</button>
+  <span id="vehicleIconStatus">🏍️</span>
+</div>
 <div class="mobile-menu-dropdown" id="mobileMenuDropdown" role="menu">
   <button onclick="runMenuAction(openHistoryModal)" data-i18n="btnHistory">📜 Historial</button>
   <button onclick="runMenuAction(openGeofenceModal)" data-i18n="btnGeofences">⭕ Geocercas</button>
@@ -1027,6 +1080,10 @@
         checkAlarmsForDevice(dev);
         if (!markers[dev.id]) markers[dev.id] = L.marker([dev.lat, dev.lng]).addTo(map);
         else markers[dev.id].setLatLng([dev.lat, dev.lng]);
+        const iconKey = dev.uniqueid || dev.id;
+        if (window.applyVehicleIconToMarker) {
+          window.applyVehicleIconToMarker(markers[dev.id], iconKey);
+        }
         markers[dev.id].bindPopup(
           `<strong>${escapeHtml(dev.name)}</strong><br>${escapeHtml(info.owner || '')}<br>${dev.lat.toFixed(5)}, ${dev.lng.toFixed(5)}`
         );
@@ -1613,7 +1670,66 @@
     restartSyncLoop();
     syncWithTraccar();
   })();
+(function () {
+  const STORAGE_KEY = 'beegps_device_icons_v1';
+  const ICONS = {
+    moto: '🏍️', pasola: '🛵', carro: '🚗', suv: '🚙', taxi: '🚕',
+    van: '🚐', bus: '🚌', pickup: '🛻', camion: '🚚', trailer: '🚛',
+    grua: '🏗️', pesado: '🚜', barco: '🚢', bici: '🚲', pin: '📍'
+  };
+
+  function readIcons() {
+    try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); }
+    catch { return {}; }
+  }
+
+  window.getSavedVehicleIcon = function (deviceId) {
+    const map = readIcons();
+    return ICONS[map[deviceId]] || ICONS.moto;
+  };
+
+  window.applyVehicleIconToMarker = function (marker, deviceId) {
+    if (!marker || typeof L === 'undefined') return;
+    const emoji = window.getSavedVehicleIcon(deviceId);
+    marker.setIcon(L.divIcon({
+      html: `<div class="park-emoji-marker">${emoji}</div>`,
+      className: '',
+      iconSize: [34, 34],
+      iconAnchor: [17, 17]
+    }));
+  };
+
+  const idInput = document.getElementById('gpsDeviceId');
+  const sel = document.getElementById('gpsVehicleIcon');
+  const btn = document.getElementById('saveVehicleIconBtn');
+  const status = document.getElementById('vehicleIconStatus');
+  if (!idInput || !sel || !btn) return;
+
+  function syncUI() {
+    const id = (idInput.value || 'unidad_1').trim();
+    const map = readIcons();
+    const key = map[id] || 'moto';
+    sel.value = key;
+    if (status) status.textContent = `${ICONS[key]} guardado (${id})`;
+  }
+
+  btn.addEventListener('click', () => {
+    const id = (idInput.value || 'unidad_1').trim();
+    const map = readIcons();
+    map[id] = sel.value;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(map));
+    syncUI();
+    if (typeof markers !== 'undefined' && markers[id] && window.applyVehicleIconToMarker) {
+      window.applyVehicleIconToMarker(markers[id], id);
+    }
+});
+  idInput.addEventListener('change', syncUI);
+  sel.addEventListener('change', () => {
+    if (status) status.textContent = ICONS[sel.value] || '🏍️';
+  });
+
+  syncUI();
+})();
 </script>
 </body>
 </html>
-
