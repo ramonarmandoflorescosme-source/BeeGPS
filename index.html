@@ -1793,12 +1793,19 @@ if (typeof renderDevices === 'function') renderDevices();
     });
   }
 
-  idInput.addEventListener('change', syncUI);
-  sel.addEventListener('change', () => {
-    if (status) status.textContent = ICONS[sel.value] || '🚗';
+  const _idInput = typeof idInput !== 'undefined' ? idInput : document.getElementById('gpsDeviceId');
+const _sel = typeof sel !== 'undefined' ? sel : document.getElementById('gpsVehicleIcon');
+if (_idInput && typeof syncUI === 'function') {
+  _idInput.addEventListener('change', syncUI);
+}
+if (_sel) {
+  _sel.addEventListener('change', () => {
+    if (typeof status !== 'undefined' && status && typeof ICONS !== 'undefined') {
+      status.textContent = ICONS[_sel.value] || '🚗';
+    }
   });
-
-  syncUI();
+}
+if (typeof syncUI === 'function') syncUI();
 </script>
 </body>
 </html>
