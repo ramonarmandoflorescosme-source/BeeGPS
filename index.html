@@ -1674,7 +1674,7 @@
     restartSyncLoop();
     syncWithTraccar();
   })();
-  (function () {
+ (function () {
   const STORAGE_KEY = 'beegps_device_icons_v1';
   const ICONS = {
     moto: '🏍️', pasola: '🛵', carro: '🚗', suv: '🚙', taxi: '🚕',
@@ -1687,32 +1687,35 @@
     catch { return {}; }
   }
 
-  function resolveDeviceKey(deviceOrId) {
-    if (deviceOrId && typeof deviceOrId === 'object') {
-      const candidates = [deviceOrId.uniqueId, deviceOrId.id, deviceOrId.name].filter(Boolean).map(String);
-      const saved = readIcons();
-      for (const k of candidates) {
-        if (saved[k]) return k;
-      }
-      return String(deviceOrId.uniqueId || deviceOrId.id || 'unidad_1');
+  function findIconKeyForDevice(dev, saved) {
+    if (!dev) return null;
+    for (const k of [dev.uniqueId, dev.id, dev.name]) {
+      if (k !== undefined && k !== null && saved[String(k)]) return String(k);
     }
-    return String(deviceOrId || 'unidad_1');
+    return null;
   }
 
   window.getSavedVehicleIcon = function (deviceOrId) {
     const saved = readIcons();
-    const key = resolveDeviceKey(deviceOrId);
-    return ICONS[saved[key]] || ICONS.moto;
+    if (deviceOrId && typeof deviceOrId === 'object') {
+      const k = findIconKeyForDevice(deviceOrId, saved);
+      return ICONS[k ? saved[k] : 'moto'] || ICONS.moto;
+    }
+    const key = String(deviceOrId || '');
+    if (saved[key]) return ICONS[saved[key]] || ICONS.moto;
+    const firstKey = Object.keys(saved)[0];
+    return ICONS[firstKey ? saved[firstKey] : 'moto'] || ICONS.moto;
   };
 
   window.applyVehicleIconToMarker = function (marker, deviceOrId) {
     if (!marker || typeof L === 'undefined') return;
     const devObj = (deviceOrId && typeof deviceOrId === 'object')
       ? deviceOrId
-      : (typeof devices !== 'undefined' ? devices.find(d => String(d.id) === String(deviceOrId) || String(d.uniqueId) === String(deviceOrId)) : null);
+      : (typeof devices !== 'undefined'
+          ? devices.find(d => String(d.id) === String(deviceOrId) || String(d.uniqueId) === String(deviceOrId))
+          : null);
 
     const emoji = window.getSavedVehicleIcon(devObj || deviceOrId);
-
     let engineBadge = '⚪';
     let ringColor = '#64748b';
     if (devObj?.engineCut) {
@@ -1724,11 +1727,7 @@
     }
 
     marker.setIcon(L.divIcon({
-      html: `
-        <div class="park-emoji-marker" style="position:relative;display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:50%;border:2px solid ${ringColor};background:rgba(15,23,42,0.75);">
-          <span>${emoji}</span>
-          <span style="position:absolute;right:-4px;bottom:-4px;font-size:13px;line-height:1;">${engineBadge}</span>
-        </div>`,
+      html: `<div class="park-emoji-marker" style="position:relative;display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:50%;border:2px solid ${ringColor};background:rgba(15,23,42,0.75);"><span>${emoji}</span><span style="position:absolute;right:-4px;bottom:-4px;font-size:13px;line-height:1;">${engineBadge}</span></div>`,
       className: '',
       iconSize: [38, 38],
       iconAnchor: [19, 19]
@@ -1755,7 +1754,20 @@
     saved[id] = sel.value;
     localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
     syncUI();
+
+    const markerKeys = (typeof markers !== 'undefined') ? Object.keys(markers) : [];
+    if (markerKeys.length === 0) {
+      if (status) status.textContent = `${ICONS[sel.value]} guardado (${id}) — sin pin en mapa`;
+      return;
+    }
+
     if (typeof renderDevices === 'function') renderDevices();
+    markerKeys.forEach((mKey) => {
+      const dev = (typeof devices !== 'undefined')
+        ? devices.find(d => String(d.id) === String(mKey) || String(d.uniqueId) === String(mKey))
+        : null;
+      window.applyVehicleIconToMarker(markers[mKey], dev || id);
+    });
   });
 
   const autoBtn = document.getElementById('autoFollowBtn');
