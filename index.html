@@ -262,10 +262,14 @@
   cursor: pointer;
 }
 .park-emoji-marker {
-  font-size: 30px;
+  font-size: 24px;
   line-height: 1;
   text-align: center;
   filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.45));
+}
+.leaflet-marker-icon.beegps-emoji-divicon {
+  background: transparent !important;
+  border: none !important;
 }
   </style>
 </head>
@@ -1081,13 +1085,9 @@
         checkAlarmsForDevice(dev);
         if (!markers[dev.id]) markers[dev.id] = L.marker([dev.lat, dev.lng]).addTo(map);
         else markers[dev.id].setLatLng([dev.lat, dev.lng]);
-   const iconKey = dev.uniqueId || dev.id;
-        if (window.applyVehicleIconToMarker) {
-          window.applyVehicleIconToMarker(markers[dev.id], iconKey);
-          if (String(dev.uniqueId || '') !== String(iconKey)) {
-            window.applyVehicleIconToMarker(markers[dev.id], dev.id);
-          }
-        }
+if (window.applyVehicleIconToMarker) {
+  window.applyVehicleIconToMarker(markers[dev.id], dev);
+}
         markers[dev.id].bindPopup(
           `<strong>${escapeHtml(dev.name)}</strong><br>${escapeHtml(info.owner || '')}<br>${dev.lat.toFixed(5)}, ${dev.lng.toFixed(5)}`
         );
