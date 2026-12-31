@@ -319,6 +319,7 @@
     <option value="pin">📍 Pin</option>
   </select>
   <button type="button" id="saveVehicleIconBtn">Guardar ícono</button>
+  <button type="button" id="autoFollowBtn" aria-pressed="false">Auto: OFF</button>
   <span id="vehicleIconStatus">🏍️</span>
 </div>
 <div class="mobile-menu-dropdown" id="mobileMenuDropdown" role="menu">
@@ -1080,9 +1081,12 @@
         checkAlarmsForDevice(dev);
         if (!markers[dev.id]) markers[dev.id] = L.marker([dev.lat, dev.lng]).addTo(map);
         else markers[dev.id].setLatLng([dev.lat, dev.lng]);
-        const iconKey = dev.uniqueid || dev.id;
+   const iconKey = dev.uniqueId || dev.id;
         if (window.applyVehicleIconToMarker) {
           window.applyVehicleIconToMarker(markers[dev.id], iconKey);
+          if (String(dev.uniqueId || '') !== String(iconKey)) {
+            window.applyVehicleIconToMarker(markers[dev.id], dev.id);
+          }
         }
         markers[dev.id].bindPopup(
           `<strong>${escapeHtml(dev.name)}</strong><br>${escapeHtml(info.owner || '')}<br>${dev.lat.toFixed(5)}, ${dev.lng.toFixed(5)}`
@@ -1713,7 +1717,7 @@
     if (status) status.textContent = `${ICONS[key]} guardado (${id})`;
   }
 
-  btn.addEventListener('click', () => {
+ btn.addEventListener('click', () => {
     const id = (idInput.value || 'unidad_1').trim();
     const map = readIcons();
     map[id] = sel.value;
@@ -1722,11 +1726,34 @@
     if (typeof markers !== 'undefined' && markers[id] && window.applyVehicleIconToMarker) {
       window.applyVehicleIconToMarker(markers[id], id);
     }
-});
-  idInput.addEventListener('change', syncUI);
-  sel.addEventListener('change', () => {
-    if (status) status.textContent = ICONS[sel.value] || '🏍️';
+    if (typeof devices !== 'undefined' && typeof markers !== 'undefined') {
+      devices.forEach((d) => {
+        if (String(d.id) === id || String(d.uniqueId) === id) {
+          if (markers[d.id] && window.applyVehicleIconToMarker) {
+            window.applyVehicleIconToMarker(markers[d.id], d);
+          }
+        }
+      });
+    }
   });
+
+  const autoBtn = document.getElementById('autoFollowBtn');
+  window.beegpsAutoFollow = false;
+  if (autoBtn) {
+    autoBtn.addEventListener('click', () => {
+      window.beegpsAutoFollow = !window.beegpsAutoFollow;
+      autoBtn.setAttribute('aria-pressed', window.beegpsAutoFollow ? 'true' : 'false');
+      autoBtn.textContent = window.beegpsAutoFollow ? 'Auto: ON' : 'Auto: OFF';
+      if (window.beegpsAutoFollow && typeof centerSelected === 'function') centerSelected();
+    });
+  }
+
+  if (idInput) idInput.addEventListener('change', syncUI);
+  if (sel) {
+    sel.addEventListener('change', () => {
+      if (status) status.textContent = ICONS[sel.value] || '🚗';
+    });
+  }
 
   syncUI();
 })();
