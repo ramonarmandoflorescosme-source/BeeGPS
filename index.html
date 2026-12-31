@@ -1674,7 +1674,7 @@
     restartSyncLoop();
     syncWithTraccar();
   })();
-(function () {
+  (function () {
   const STORAGE_KEY = 'beegps_device_icons_v1';
   const ICONS = {
     moto: '🏍️', pasola: '🛵', carro: '🚗', suv: '🚙', taxi: '🚕',
@@ -1687,19 +1687,51 @@
     catch { return {}; }
   }
 
-  window.getSavedVehicleIcon = function (deviceId) {
-    const map = readIcons();
-    return ICONS[map[deviceId]] || ICONS.moto;
+  function resolveDeviceKey(deviceOrId) {
+    if (deviceOrId && typeof deviceOrId === 'object') {
+      const candidates = [deviceOrId.uniqueId, deviceOrId.id, deviceOrId.name].filter(Boolean).map(String);
+      const saved = readIcons();
+      for (const k of candidates) {
+        if (saved[k]) return k;
+      }
+      return String(deviceOrId.uniqueId || deviceOrId.id || 'unidad_1');
+    }
+    return String(deviceOrId || 'unidad_1');
+  }
+
+  window.getSavedVehicleIcon = function (deviceOrId) {
+    const saved = readIcons();
+    const key = resolveDeviceKey(deviceOrId);
+    return ICONS[saved[key]] || ICONS.moto;
   };
 
-  window.applyVehicleIconToMarker = function (marker, deviceId) {
+  window.applyVehicleIconToMarker = function (marker, deviceOrId) {
     if (!marker || typeof L === 'undefined') return;
-    const emoji = window.getSavedVehicleIcon(deviceId);
+    const devObj = (deviceOrId && typeof deviceOrId === 'object')
+      ? deviceOrId
+      : (typeof devices !== 'undefined' ? devices.find(d => String(d.id) === String(deviceOrId) || String(d.uniqueId) === String(deviceOrId)) : null);
+
+    const emoji = window.getSavedVehicleIcon(devObj || deviceOrId);
+
+    let engineBadge = '⚪';
+    let ringColor = '#64748b';
+    if (devObj?.engineCut) {
+      engineBadge = '🛑';
+      ringColor = '#dc2626';
+    } else if (devObj?.ignition || Number(devObj?.speed || 0) > 2) {
+      engineBadge = '🟢';
+      ringColor = '#16a34a';
+    }
+
     marker.setIcon(L.divIcon({
-      html: `<div class="park-emoji-marker">${emoji}</div>`,
+      html: `
+        <div class="park-emoji-marker" style="position:relative;display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:50%;border:2px solid ${ringColor};background:rgba(15,23,42,0.75);">
+          <span>${emoji}</span>
+          <span style="position:absolute;right:-4px;bottom:-4px;font-size:13px;line-height:1;">${engineBadge}</span>
+        </div>`,
       className: '',
-      iconSize: [34, 34],
-      iconAnchor: [17, 17]
+      iconSize: [38, 38],
+      iconAnchor: [19, 19]
     }));
   };
 
@@ -1711,30 +1743,19 @@
 
   function syncUI() {
     const id = (idInput.value || 'unidad_1').trim();
-    const map = readIcons();
-    const key = map[id] || 'moto';
+    const saved = readIcons();
+    const key = saved[id] || 'moto';
     sel.value = key;
     if (status) status.textContent = `${ICONS[key]} guardado (${id})`;
   }
 
- btn.addEventListener('click', () => {
+  btn.addEventListener('click', () => {
     const id = (idInput.value || 'unidad_1').trim();
-    const map = readIcons();
-    map[id] = sel.value;
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(map));
+    const saved = readIcons();
+    saved[id] = sel.value;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
     syncUI();
-    if (typeof markers !== 'undefined' && markers[id] && window.applyVehicleIconToMarker) {
-      window.applyVehicleIconToMarker(markers[id], id);
-    }
-    if (typeof devices !== 'undefined' && typeof markers !== 'undefined') {
-      devices.forEach((d) => {
-        if (String(d.id) === id || String(d.uniqueId) === id) {
-          if (markers[d.id] && window.applyVehicleIconToMarker) {
-            window.applyVehicleIconToMarker(markers[d.id], d);
-          }
-        }
-      });
-    }
+    if (typeof renderDevices === 'function') renderDevices();
   });
 
   const autoBtn = document.getElementById('autoFollowBtn');
@@ -1748,12 +1769,10 @@
     });
   }
 
-  if (idInput) idInput.addEventListener('change', syncUI);
-  if (sel) {
-    sel.addEventListener('change', () => {
-      if (status) status.textContent = ICONS[sel.value] || '🚗';
-    });
-  }
+  idInput.addEventListener('change', syncUI);
+  sel.addEventListener('change', () => {
+    if (status) status.textContent = ICONS[sel.value] || '🚗';
+  });
 
   syncUI();
 })();
