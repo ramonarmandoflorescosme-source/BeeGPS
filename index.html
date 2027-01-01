@@ -1975,6 +1975,56 @@
     color: #ffffff !important;
     border: none !important;
   }
+    /* --- AJUSTE FIEL AL DISEÑO GRAFITO & ÁMBAR DE FIGMA --- */
+
+  /* 1. Corrige el texto (unidad_1) invisible en fondo oscuro */
+  body, div, span, p, small, label {
+    color: #e5e7eb;
+  }
+
+  /* 2. Elimina cualquier fondo blanco en la barra inferior y tarjetas */
+  div:has(> button), footer, [class*="action"], [class*="bottom"], [class*="footer"] {
+    background-color: #101418 !important;
+    border-color: #2e3844 !important;
+    box-shadow: none !important;
+  }
+
+  /* 3. Transforma los 4 botones inferiores brillantes en tarjetas oscuras estilo Figma */
+  div:has(> button) > button {
+    background: #181e24 !important;
+    border: 1px solid #2e3844 !important;
+    color: #f3f4f6 !important;
+    border-radius: 12px !important;
+    padding: 10px 6px !important;
+    font-size: 12px !important;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35) !important;
+  }
+
+  /* Acento rojo discreto solo para el botón de Apagar Motor (Stop Engine) */
+  div:has(> button) > button:first-child {
+    background: rgba(127, 29, 29, 0.28) !important;
+    border-color: rgba(239, 68, 68, 0.55) !important;
+    color: #fca5a5 !important;
+  }
+
+  /* Acento ámbar/dorado para el botón de Asignación (Assignment) */
+  div:has(> button) > button:nth-child(3) {
+    border-color: rgba(245, 158, 11, 0.5) !important;
+    color: #fcd34d !important;
+  }
+
+  /* 4. Botones superiores limpios (Menu, Refrescar, Tema) */
+  header button, nav button, .topbar button {
+    background: #1e252d !important;
+    border: 1px solid #2e3844 !important;
+    color: #f3f4f6 !important;
+  }
+
+  /* Evita que los botones de Android tapen la barra inferior */
+  body {
+    padding-bottom: 18px !important;
+  }
+
 </style>
 
 <div id="beegps-confirm-overlay">
