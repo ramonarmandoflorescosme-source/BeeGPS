@@ -567,7 +567,7 @@
     const isStop = type === 'engineStop';
     const cmdLabel = isStop ? 'Apagar Motor' : 'Restaurar Motor';
     const confirmMsg = (isStop ? t('confirmStop') : t('confirmResume')).replace('{name}', dev.name);
-    if (!confirm(confirmMsg)) return;
+    if (!(await askDynamicCommandConfirm(type, dev))) return;
 
     if (config.mode === 'sim') {
       dev.ignition = !isStop;
@@ -576,7 +576,7 @@
       renderDevices();
       const simMsg = t('cmdSimOk').replace('{cmd}', cmdLabel).replace('{name}', dev.name);
       setStatus(simMsg, isStop ? 'warn' : 'ok');
-      alert(simMsg);
+      showBeeToast(simMsg);
       return;
     }
 
@@ -611,7 +611,7 @@
       if (res.ok || res.status === 202) {
         const okMsg = t('cmdOk').replace('{cmd}', cmdLabel).replace('{name}', dev.name);
         setStatus(okMsg, 'ok');
-        alert(okMsg + (res.status === 202 ? ' (En cola hasta que el GPS responda)' : ''));
+        showBeeToast(okMsg + (res.status === 202 ? ' (En cola)' : ''));
         setTimeout(() => syncWithTraccar(), 2000);
       } else {
         const errText = await res.text().catch(() => '');
@@ -1039,7 +1039,7 @@
   })();
 
   (function () {
-    const STORAGE_KEY = 'beegps_device_icons_v1';
+    const STORAGE_KEY = 'beegps_device_icons_v1_v3';
     const ICONS = {
       moto: '🏍️', pasola: '🛵', carro: '🚗', suv: '🚙', taxi: '🚕',
       van: '🚐', bus: '🚌', pickup: '🛻', camion: '🚚', trailer: '🚛',
@@ -1161,7 +1161,7 @@
   })();
 
 (function () {
-  const STORAGE_KEY = 'beegps_device_icons_v1';
+  const STORAGE_KEY = 'beegps_device_icons_v1_v3';
 
   const VEHICLE_OPTIONS = [
     { value: 'moto', label: '🏍️ Moto' },
@@ -1385,4 +1385,50 @@
 })();
 
 
+
+
+
+// === CONTROL DINÁMICO DE COMANDOS REMOTOS ===
+function showBeeToast(msg) {
+  const toast = document.getElementById('beegpsToast');
+  if (!toast) return;
+  toast.textContent = msg;
+  toast.classList.add('show');
+  clearTimeout(window._beeToastTimer);
+  window._beeToastTimer = setTimeout(() => toast.classList.remove('show'), 3400);
+}
+
+function askDynamicCommandConfirm(type, dev) {
+  return new Promise((resolve) => {
+    const overlay = document.getElementById('cmdConfirmOverlay');
+    const card = document.getElementById('cmdConfirmCard');
+    const title = document.getElementById('cmdConfirmTitle');
+    const sub = document.getElementById('cmdConfirmSub');
+    const warnText = document.getElementById('cmdWarnText');
+    const btnCancel = document.getElementById('cmdCancelBtn');
+    const btnConfirm = document.getElementById('cmdConfirmBtn');
+    if (!overlay || !card) return resolve(true);
+
+    const isStop = type === 'engineStop';
+    card.classList.toggle('is-restore', !isStop);
+    title.textContent = isStop ? '¿Cortar Encendido del Motor?' : '¿Restaurar Encendido del Motor?';
+    sub.textContent = `${dev.name} • IMEI: ${dev.uniqueId || dev.id}`;
+    warnText.textContent = isStop
+      ? 'Confirma que el vehículo esté detenido en un lugar seguro.'
+      : 'Se habilitará nuevamente el arranque normal del vehículo.';
+    btnConfirm.textContent = isStop ? '⏻ Apagar Motor' : '🔑 Restaurar Motor';
+
+    const cleanup = (ans) => {
+      overlay.classList.remove('show');
+      btnCancel.onclick = null;
+      btnConfirm.onclick = null;
+      overlay.onclick = null;
+      resolve(ans);
+    };
+    btnCancel.onclick = () => cleanup(false);
+    btnConfirm.onclick = () => cleanup(true);
+    overlay.onclick = (e) => { if (e.target === overlay) cleanup(false); };
+    overlay.classList.add('show');
+  });
+}
 
