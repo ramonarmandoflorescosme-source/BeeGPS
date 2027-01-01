@@ -1827,6 +1827,7 @@
   const bar = saveBtn.parentElement;
   const unitInput = bar.querySelector('input[type="text"], input:not([type])');
   const iconSelect = bar.querySelector('select');
+  let userIsSelecting = false;
 
   function getSavedIcons() {
     try {
@@ -1845,10 +1846,17 @@
     }
   }
 
-  function updateMapPinVisual(iconKey) {
-    const emoji = ICON_EMOJIS[String(iconKey || '').toLowerCase()] || '🚗';
+  function getEmojiForValue(val) {
+    const clean = String(val || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    for (const key of Object.keys(ICON_EMOJIS)) {
+      if (clean.includes(key)) return ICON_EMOJIS[key];
+    }
+    return '🏍️';
+  }
 
-    // Cambia el puntero en el mapa (Leaflet)
+  function updateMapPinVisual(iconKey) {
+    const emoji = getEmojiForValue(iconKey);
+
     document.querySelectorAll('.leaflet-marker-icon').forEach(marker => {
       if (marker.tagName !== 'IMG') {
         const inner = marker.querySelector('span, div, i') || marker;
@@ -1858,14 +1866,13 @@
       }
     });
 
-    // Cambia también el ícono de vista previa junto a Auto: ON/OFF
     const previewSpan = bar.querySelector('span, div');
     if (previewSpan && previewSpan.textContent.includes('(')) {
       previewSpan.innerHTML = previewSpan.innerHTML.replace(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/gu, emoji);
     }
   }
 
-  function syncAll() {
+  function loadInitialState() {
     const dev = getActiveDevice();
     const icons = getSavedIcons();
 
@@ -1884,12 +1891,20 @@
       (dev && dev.id && icons[String(dev.id)]);
 
     if (savedIcon) {
-      if (iconSelect) {
+      if (iconSelect && !userIsSelecting) {
         iconSelect.value = savedIcon;
-        iconSelect.dispatchEvent(new Event('change', { bubbles: true }));
       }
       updateMapPinVisual(savedIcon);
     }
+  }
+
+  // Pausa cualquier recarga automática mientras el usuario elige un vehículo
+  if (iconSelect) {
+    iconSelect.addEventListener('focus', () => { userIsSelecting = true; });
+    iconSelect.addEventListener('change', () => {
+      userIsSelecting = true;
+      updateMapPinVisual(iconSelect.value);
+    });
   }
 
   saveBtn.addEventListener('click', function () {
@@ -1907,13 +1922,28 @@
     }
 
     localStorage.setItem(STORAGE_KEY, JSON.stringify(icons));
+    userIsSelecting = false;
     updateMapPinVisual(chosenIcon);
   }, true);
 
-  window.addEventListener('DOMContentLoaded', syncAll);
-  setInterval(syncAll, 2000);
+  window.addEventListener('DOMContentLoaded', loadInitialState);
+  setTimeout(loadInitialState, 800);
+
+  // Solo refresca el puntero del mapa con lo que ya está guardado, sin tocar el menú
+  setInterval(function () {
+    if (userIsSelecting) return;
+    const dev = getActiveDevice();
+    const icons = getSavedIcons();
+    const currentId = unitInput ? unitInput.value.trim() : '';
+    const savedIcon =
+      (currentId && icons[currentId]) ||
+      (dev && dev.uniqueId && icons[String(dev.uniqueId)]) ||
+      (dev && dev.id && icons[String(dev.id)]);
+    if (savedIcon) updateMapPinVisual(savedIcon);
+  }, 2000);
 })();
 </script>
+
 
 </body>
 </html>
