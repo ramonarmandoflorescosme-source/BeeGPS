@@ -2168,37 +2168,83 @@
     });
   }
 
+    // Detecta tanto "Apagar Motor / Stop Engine" como "Restaurar / Restore"
   const stopBtn = Array.from(document.querySelectorAll('button')).find(
-    b => b.textContent && /apagar motor/i.test(b.textContent)
+    b => b.textContent && /(apagar motor|stop engine)/i.test(b.textContent)
   );
+  const restoreBtn = Array.from(document.querySelectorAll('button')).find(
+    b => b.textContent && /(restaurar|restore)/i.test(b.textContent)
+  );
+
   const overlay = document.getElementById('beegps-confirm-overlay');
-  let allowRealStop = false;
+  let pendingButton = null;
+  let allowRealAction = false;
 
-  if (stopBtn && overlay) {
-    stopBtn.addEventListener('click', function (e) {
-      if (allowRealStop) {
-        allowRealStop = false;
-        return;
-      }
-      e.preventDefault();
-      e.stopImmediatePropagation();
+  function openConfirmModal(targetBtn, mode) {
+    const dev = getActiveDevice();
+    const unitLabel = document.getElementById('beegps-confirm-unit-name');
+    const titleEl = overlay.querySelector('.bee-modal-title');
+    const descEl = overlay.querySelector('.bee-modal-desc');
+    const warnEl = overlay.querySelector('.bee-modal-warn');
+    const confirmActionBtn = document.getElementById('beegps-confirm-stop');
 
-      const dev = getActiveDevice();
-      const unitLabel = document.getElementById('beegps-confirm-unit-name');
-      if (unitLabel) {
-        unitLabel.textContent = (unitInput && unitInput.value.trim()) || (dev && dev.uniqueId) || '9176460881';
+    if (unitLabel) {
+      unitLabel.textContent = (unitInput && unitInput.value.trim()) || (dev && dev.uniqueId) || '9176460881';
+    }
+
+    if (mode === 'restore') {
+      if (titleEl) titleEl.textContent = '¿Restaurar el motor?';
+      if (descEl) descEl.textContent = 'Se enviará a esta unidad la orden de habilitar nuevamente el encendido.';
+      if (warnEl) warnEl.textContent = '⚠️ Confirma que deseas reactivar el paso de corriente/combustible.';
+      if (confirmActionBtn) {
+        confirmActionBtn.textContent = 'Restaurar motor';
+        confirmActionBtn.style.setProperty('background', '#10b981', 'important');
       }
-      overlay.style.display = 'flex';
-    }, true);
+    } else {
+      if (titleEl) titleEl.textContent = '¿Apagar el motor?';
+      if (descEl) descEl.textContent = 'Se enviará a esta unidad la orden de cortar el encendido del motor.';
+      if (warnEl) warnEl.textContent = '⚠️ Confirma solo si el vehículo está detenido en un lugar seguro.';
+      if (confirmActionBtn) {
+        confirmActionBtn.textContent = 'Apagar motor';
+        confirmActionBtn.style.setProperty('background', '#dc2626', 'important');
+      }
+    }
+
+    pendingButton = targetBtn;
+    overlay.style.display = 'flex';
+  }
+
+  if (overlay) {
+    if (stopBtn) {
+      stopBtn.addEventListener('click', function (e) {
+        if (allowRealAction) { allowRealAction = false; return; }
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        openConfirmModal(stopBtn, 'stop');
+      }, true);
+    }
+
+    if (restoreBtn) {
+      restoreBtn.addEventListener('click', function (e) {
+        if (allowRealAction) { allowRealAction = false; return; }
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        openConfirmModal(restoreBtn, 'restore');
+      }, true);
+    }
 
     document.getElementById('beegps-cancel-stop').addEventListener('click', function () {
       overlay.style.display = 'none';
+      pendingButton = null;
     });
 
     document.getElementById('beegps-confirm-stop').addEventListener('click', function () {
       overlay.style.display = 'none';
-      allowRealStop = true;
-      stopBtn.click();
+      if (pendingButton) {
+        allowRealAction = true;
+        pendingButton.click();
+        pendingButton = null;
+      }
     });
   }
 
