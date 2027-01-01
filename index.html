@@ -182,7 +182,7 @@
     .about-box p { margin-bottom: 8px; }
     .about-box p:last-child { margin-bottom: 0; }
 
-   @media (max-width: 768px) {
+    @media (max-width: 768px) {
       .layout { flex-direction: column; }
       header { padding: 6px 8px; flex-wrap: nowrap; }
       .header-actions .desktop-only-btn,
@@ -236,41 +236,41 @@
       .speed-legend { bottom: 86px; right: 10px; }
     }
     .vehicle-picker-bar {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  flex-wrap: wrap;
-  padding: 8px 12px;
-  background: var(--panel);
-  border-bottom: 1px solid var(--border);
-}
-.vehicle-picker-bar select,
-.vehicle-picker-bar input,
-.vehicle-picker-bar button {
-  padding: 6px 10px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  background: var(--bg);
-  color: var(--text);
-  font-size: 13px;
-}
-.vehicle-picker-bar button {
-  background: var(--primary);
-  color: #fff;
-  border-color: var(--primary);
-  font-weight: 600;
-  cursor: pointer;
-}
-.park-emoji-marker {
-  font-size: 24px;
-  line-height: 1;
-  text-align: center;
-  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.45));
-}
-.leaflet-marker-icon.beegps-emoji-divicon {
-  background: transparent !important;
-  border: none !important;
-}
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+      padding: 8px 12px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+    }
+    .vehicle-picker-bar select,
+    .vehicle-picker-bar input,
+    .vehicle-picker-bar button {
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 13px;
+    }
+    .vehicle-picker-bar button {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .park-emoji-marker {
+      font-size: 24px;
+      line-height: 1;
+      text-align: center;
+      filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.45));
+    }
+    .leaflet-marker-icon.beegps-emoji-divicon {
+      background: transparent !important;
+      border: none !important;
+    }
   </style>
 </head>
 <body>
@@ -303,6 +303,7 @@
     <button onclick="toggleTheme()" id="themeBtn">🌙</button>
   </div>
 </header>
+
 <div class="vehicle-picker-bar" id="vehiclePickerBar">
   <input id="gpsDeviceId" type="text" value="unidad_1" placeholder="ID GPS / Moto / Carro" />
   <select id="gpsVehicleIcon">
@@ -326,6 +327,7 @@
   <button type="button" id="autoFollowBtn" aria-pressed="false">Auto: OFF</button>
   <span id="vehicleIconStatus">🏍️</span>
 </div>
+
 <div class="mobile-menu-dropdown" id="mobileMenuDropdown" role="menu">
   <button onclick="runMenuAction(openHistoryModal)" data-i18n="btnHistory">📜 Historial</button>
   <button onclick="runMenuAction(openGeofenceModal)" data-i18n="btnGeofences">⭕ Geocercas</button>
@@ -363,31 +365,29 @@
     </div>
     <div class="section-title"><span data-i18n="activeUnits">Unidades Activas</span> (<span id="unitCount">0</span>)</div>
     <div id="deviceList"></div>
-
- 
   </aside>
-   <div class="controls-box" id="selectedPanel">
-      <div class="info-grid">
-        <div class="stat"><span data-i18n="lblSpeed">Velocidad</span><strong id="stSpeed">0 km/h</strong></div>
-        <div class="stat"><span data-i18n="lblIgnition">Ignición / ACC</span><strong id="stIgn">-</strong></div>
-        <div class="stat"><span data-i18n="lblProtocol">Protocolo</span><strong id="stProto">-</strong></div>
-        <div class="stat"><span data-i18n="lblBattery">Batería</span><strong id="stBat">-</strong></div>
-        <div class="stat"><span data-i18n="lblOdometer">Odómetro total</span><strong id="stOdo">-</strong></div>
-        <div class="stat"><span>ICCID</span><strong id="stIccid">-</strong></div>
-        <div class="stat full"><span data-i18n="lblLastLink">Último enlace / Coordenadas</span><strong id="stLink">-</strong></div>
-        <div class="stat full"><span data-i18n="lblAssignment">Asignación / Propietario</span><strong id="stOwner">-</strong></div>
-      </div>
-      <div class="control-grid">
-        <button class="danger" id="btnStop" onclick="sendCommand('engineStop')" data-i18n="btnStopEngine">🛑 Apagar Motor</button>
-        <button class="success" id="btnResume" onclick="sendCommand('engineResume')" data-i18n="btnRestoreEngine">🔑 Restaurar</button>
-        <button onclick="openEditAssignmentModal()" data-i18n="btnEditOwner">👤 Asignación</button>
-        <button class="primary" onclick="centerSelected()" data-i18n="btnCenter">🎯 Centrar</button>
-      </div>
+  <div class="controls-box" id="selectedPanel">
+    <div class="info-grid">
+      <div class="stat"><span data-i18n="lblSpeed">Velocidad</span><strong id="stSpeed">0 km/h</strong></div>
+      <div class="stat"><span data-i18n="lblIgnition">Ignición / ACC</span><strong id="stIgn">-</strong></div>
+      <div class="stat"><span data-i18n="lblProtocol">Protocolo</span><strong id="stProto">-</strong></div>
+      <div class="stat"><span data-i18n="lblBattery">Batería</span><strong id="stBat">-</strong></div>
+      <div class="stat"><span data-i18n="lblOdometer">Odómetro total</span><strong id="stOdo">-</strong></div>
+      <div class="stat"><span>ICCID</span><strong id="stIccid">-</strong></div>
+      <div class="stat full"><span data-i18n="lblLastLink">Último enlace / Coordenadas</span><strong id="stLink">-</strong></div>
+      <div class="stat full"><span data-i18n="lblAssignment">Asignación / Propietario</span><strong id="stOwner">-</strong></div>
     </div>
-    <div class="footer-credit" onclick="openModal('aboutModal')" title="Acerca de / Créditos">
-      <div>created by RAFC 2026</div>
-      <div data-i18n="footerSub">Interfaz BeeGPS • Compatible con Traccar API REST</div>
+    <div class="control-grid">
+      <button class="danger" id="btnStop" onclick="sendCommand('engineStop')" data-i18n="btnStopEngine">🛑 Apagar Motor</button>
+      <button class="success" id="btnResume" onclick="sendCommand('engineResume')" data-i18n="btnRestoreEngine">🔑 Restaurar</button>
+      <button onclick="openEditAssignmentModal()" data-i18n="btnEditOwner">👤 Asignación</button>
+      <button class="primary" onclick="centerSelected()" data-i18n="btnCenter">🎯 Centrar</button>
     </div>
+  </div>
+  <div class="footer-credit" onclick="openModal('aboutModal')" title="Acerca de / Créditos">
+    <div>created by RAFC 2026</div>
+    <div data-i18n="footerSub">Interfaz BeeGPS • Compatible con Traccar API REST</div>
+  </div>
   <div id="map">
     <div class="speed-legend" id="speedLegend">
       <h4 data-i18n="legendTitle">Velocidad por tramo</h4>
@@ -1085,9 +1085,9 @@
         checkAlarmsForDevice(dev);
         if (!markers[dev.id]) markers[dev.id] = L.marker([dev.lat, dev.lng]).addTo(map);
         else markers[dev.id].setLatLng([dev.lat, dev.lng]);
-if (window.applyVehicleIconToMarker) {
-  window.applyVehicleIconToMarker(markers[dev.id], dev);
-}
+        if (window.applyVehicleIconToMarker) {
+          window.applyVehicleIconToMarker(markers[dev.id], dev);
+        }
         markers[dev.id].bindPopup(
           `<strong>${escapeHtml(dev.name)}</strong><br>${escapeHtml(info.owner || '')}<br>${dev.lat.toFixed(5)}, ${dev.lng.toFixed(5)}`
         );
@@ -1674,138 +1674,128 @@ if (window.applyVehicleIconToMarker) {
     restartSyncLoop();
     syncWithTraccar();
   })();
- (function () {
-  const STORAGE_KEY = 'beegps_device_icons_v1';
-  const ICONS = {
-    moto: '🏍️', pasola: '🛵', carro: '🚗', suv: '🚙', taxi: '🚕',
-    van: '🚐', bus: '🚌', pickup: '🛻', camion: '🚚', trailer: '🚛',
-    grua: '🏗️', pesado: '🚜', barco: '🚢', bici: '🚲', pin: '📍'
-  };
 
-  function readIcons() {
-    try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); }
-    catch { return {}; }
-  }
+  (function () {
+    const STORAGE_KEY = 'beegps_device_icons_v1';
+    const ICONS = {
+      moto: '🏍️', pasola: '🛵', carro: '🚗', suv: '🚙', taxi: '🚕',
+      van: '🚐', bus: '🚌', pickup: '🛻', camion: '🚚', trailer: '🚛',
+      grua: '🏗️', pesado: '🚜', barco: '🚢', bici: '🚲', pin: '📍'
+    };
 
-  function findIconKeyForDevice(dev, saved) {
-    if (!dev) return null;
-    for (const k of [dev.uniqueId, dev.id, dev.name]) {
-      if (k !== undefined && k !== null && saved[String(k)]) return String(k);
+    function readIcons() {
+      try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') || {}; }
+      catch { return {}; }
     }
-    return null;
-  }
-function saveDeviceVehicleIcon(device, emoji) {
-  if (!device || !emoji) return;
-  let saved = {};
-  try {
-    saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') || {};
-  } catch (e) {
-    saved = {};
-  }
 
-  if (device.id !== undefined && device.id !== null) {
-    saved[String(device.id)] = emoji;
-  }
-  if (device.uniqueId !== undefined && device.uniqueId !== null) {
-    saved[String(device.uniqueId)] = emoji;
-  }
-
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
-
-  if (typeof markers !== 'undefined' && device.id !== undefined && markers[device.id] && window.applyVehicleIconToMarker) {
-    window.applyVehicleIconToMarker(markers[device.id], device);
-  }
-}
-  window.getSavedVehicleIcon = function (deviceOrId) {
-    const saved = readIcons();
-    if (deviceOrId && typeof deviceOrId === 'object') {
-      const k = findIconKeyForDevice(deviceOrId, saved);
-      return ICONS[k ? saved[k] : 'moto'] || ICONS.moto;
-    }
-    const key = String(deviceOrId || '');
-    if (saved[key]) return ICONS[saved[key]] || ICONS.moto;
-    const firstKey = Object.keys(saved)[0];
-    return ICONS[firstKey ? saved[firstKey] : 'moto'] || ICONS.moto;
-  };
-
-  
-
-  const idInput = document.getElementById('gpsDeviceId');
-  const sel = document.getElementById('gpsVehicleIcon');
-  const btn = document.getElementById('saveVehicleIconBtn');
-  const status = document.getElementById('vehicleIconStatus');
-  if (!idInput || !sel || !btn) return;
-
-  function syncUI() {
-    const id = (idInput.value || 'unidad_1').trim();
-    const saved = readIcons();
-    const key = saved[id] || 'moto';
-    sel.value = key;
-    if (status) status.textContent = `${ICONS[key]} guardado (${id})`;
-  }
-
- const id = (idInput.value || 'unidad_1').trim();
-const key = sel.value || 'moto';
-const emoji = ICONS[key] || ICONS.moto;
-const saved = readIcons();
-
-saved[id] = key;
-
-if (typeof devices !== 'undefined' && Array.isArray(devices)) {
-  devices.forEach((d) => {
-    if (String(d.id) === id || String(d.uniqueId) === id || id === 'unidad_1') {
-      if (d.id !== undefined && d.id !== null) saved[String(d.id)] = key;
-      if (d.uniqueId !== undefined && d.uniqueId !== null) saved[String(d.uniqueId)] = key;
-      if (typeof saveDeviceVehicleIcon === 'function') {
-        saveDeviceVehicleIcon(d, emoji);
+    function findIconKeyForDevice(dev, saved) {
+      if (!dev) return null;
+      for (const k of [dev.uniqueId, dev.id, dev.name]) {
+        if (k !== undefined && k !== null && saved[String(k)]) return String(k);
       }
-    }
-  });
-}
-
-localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
-syncUI();
-if (typeof renderDevices === 'function') renderDevices();
-
-    const markerKeys = (typeof markers !== 'undefined') ? Object.keys(markers) : [];
-    if (markerKeys.length === 0) {
-      if (status) status.textContent = `${ICONS[sel.value]} guardado (${id}) — sin pin en mapa`;
-      return;
+      return null;
     }
 
-    if (typeof renderDevices === 'function') renderDevices();
-    markerKeys.forEach((mKey) => {
-      const dev = (typeof devices !== 'undefined')
-        ? devices.find(d => String(d.id) === String(mKey) || String(d.uniqueId) === String(mKey))
-        : null;
-      window.applyVehicleIconToMarker(markers[mKey], dev || id);
+    function resolveDeviceIds(rawValue) {
+      const raw = String(rawValue || '9176460881').trim();
+      const ids = new Set([raw]);
+      try {
+        const devs = JSON.parse(localStorage.getItem('beegps_devices') || '[]');
+        for (const d of devs) {
+          if (String(d.id) === raw || String(d.uniqueId) === raw || String(d.name) === raw) {
+            if (d.id !== undefined && d.id !== null) ids.add(String(d.id));
+            if (d.uniqueId !== undefined && d.uniqueId !== null) ids.add(String(d.uniqueId));
+          }
+        }
+      } catch (_) {}
+      return [...ids];
+    }
+
+    window.applyVehicleIconToMarker = function (markerOrId, devOrKey) {
+      const saved = readIcons();
+      let marker = null;
+      let iconKey = 'moto';
+
+      if (markerOrId && typeof markerOrId.setIcon === 'function') {
+        marker = markerOrId;
+        const dev = devOrKey;
+        const foundKey = findIconKeyForDevice(dev, saved);
+        iconKey = (foundKey && saved[foundKey]) || (dev && saved[String(dev.id)]) || (dev && saved[String(dev.uniqueId)]) || 'moto';
+      } else {
+        const idStr = String(markerOrId || '');
+        marker = (typeof markers !== 'undefined' && markers[idStr]) ? markers[idStr] : null;
+        iconKey = (typeof devOrKey === 'string' && ICONS[devOrKey]) ? devOrKey : (saved[idStr] || 'moto');
+      }
+
+      if (!marker || typeof L === 'undefined') return;
+      const emoji = ICONS[iconKey] || ICONS.moto;
+      const icon = L.divIcon({
+        className: 'beegps-emoji-divicon',
+        html: `<div class="park-emoji-marker">${emoji}</div>`,
+        iconSize: [32, 32],
+        iconAnchor: [16, 16]
+      });
+      marker.setIcon(icon);
+    };
+
+    window.getSavedVehicleIcon = function (deviceOrId) {
+      const saved = readIcons();
+      if (deviceOrId && typeof deviceOrId === 'object') {
+        const k = findIconKeyForDevice(deviceOrId, saved);
+        return ICONS[k ? saved[k] : 'moto'] || ICONS.moto;
+      }
+      const key = String(deviceOrId || '');
+      if (saved[key]) return ICONS[saved[key]] || ICONS.moto;
+      const firstKey = Object.keys(saved)[0];
+      return ICONS[firstKey ? saved[firstKey] : 'moto'] || ICONS.moto;
+    };
+
+    const idInput = document.getElementById('gpsDeviceId');
+    const sel = document.getElementById('gpsVehicleIcon');
+    const btn = document.getElementById('saveVehicleIconBtn');
+    const autoBtn = document.getElementById('autoFollowBtn');
+    const status = document.getElementById('vehicleIconStatus');
+    if (!sel || !btn) return;
+
+    function syncUI() {
+      const raw = (idInput && idInput.value ? idInput.value : '9176460881').trim();
+      const ids = resolveDeviceIds(raw);
+      const saved = readIcons();
+      const key = ids.map(id => saved[id]).find(k => ICONS[k]) || 'moto';
+      sel.value = key;
+      if (status) status.textContent = `${ICONS[key] || ICONS.moto} (${raw})`;
+    }
+
+    btn.onclick = () => {
+      const raw = (idInput && idInput.value ? idInput.value : '9176460881').trim();
+      const key = sel.value || 'moto';
+      const ids = resolveDeviceIds(raw);
+      const saved = readIcons();
+
+      for (const id of ids) saved[id] = key;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+
+      if (status) status.textContent = `${ICONS[key] || ICONS.moto} (${raw})`;
+      for (const id of ids) {
+        try { window.applyVehicleIconToMarker(id, key); } catch (_) {}
+      }
+    };
+
+    if (autoBtn) {
+      autoBtn.addEventListener('click', () => {
+        window.beegpsAutoFollow = !window.beegpsAutoFollow;
+        autoBtn.setAttribute('aria-pressed', window.beegpsAutoFollow ? 'true' : 'false');
+        autoBtn.textContent = window.beegpsAutoFollow ? 'Auto: ON' : 'Auto: OFF';
+        if (window.beegpsAutoFollow && typeof centerSelected === 'function') centerSelected();
+      });
+    }
+
+    if (idInput) idInput.addEventListener('change', syncUI);
+    sel.addEventListener('change', () => {
+      if (status) status.textContent = ICONS[sel.value] || ICONS.moto;
     });
-  });
-
-  const autoBtn = document.getElementById('autoFollowBtn');
-  window.beegpsAutoFollow = false;
-  if (autoBtn) {
-    autoBtn.addEventListener('click', () => {
-      window.beegpsAutoFollow = !window.beegpsAutoFollow;
-      autoBtn.setAttribute('aria-pressed', window.beegpsAutoFollow ? 'true' : 'false');
-      autoBtn.textContent = window.beegpsAutoFollow ? 'Auto: ON' : 'Auto: OFF';
-      if (window.beegpsAutoFollow && typeof centerSelected === 'function') centerSelected();
-    });
-  }
-
-  const _idInput = typeof idInput !== 'undefined' ? idInput : document.getElementById('gpsDeviceId');
-const _sel = typeof sel !== 'undefined' ? sel : document.getElementById('gpsVehicleIcon');
-if (_idInput && typeof syncUI === 'function') {
-  _idInput.addEventListener('change', syncUI);
-}
-if (_sel) {
-  _sel.addEventListener('change', () => {
-    if (typeof status !== 'undefined' && status && typeof ICONS !== 'undefined') {
-      status.textContent = ICONS[_sel.value] || '🚗';
-    }
-  });
-}
-if (typeof syncUI === 'function') syncUI();
+    syncUI();
+  })();
 </script>
 </body>
 </html>
