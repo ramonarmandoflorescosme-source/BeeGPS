@@ -1797,5 +1797,123 @@
     syncUI();
   })();
 </script>
+<script>
+(function () {
+  const STORAGE_KEY = 'beegps_device_icons_v1';
+
+  const ICON_EMOJIS = {
+    moto: '🏍️',
+    pasola: '🛵',
+    carro: '🚗',
+    suv: '🚙',
+    taxi: '🚕',
+    van: '🚐',
+    autobus: '🚌',
+    pickup: '🛻',
+    camion: '🚚',
+    trailer: '🚛',
+    grua: '🏗️',
+    pesado: '🚜',
+    barco: '🚢',
+    bicicleta: '🚲',
+    pin: '📍'
+  };
+
+  const saveBtn = Array.from(document.querySelectorAll('button')).find(
+    b => b.textContent && b.textContent.toLowerCase().includes('guardar ícono')
+  );
+  if (!saveBtn) return;
+
+  const bar = saveBtn.parentElement;
+  const unitInput = bar.querySelector('input[type="text"], input:not([type])');
+  const iconSelect = bar.querySelector('select');
+
+  function getSavedIcons() {
+    try {
+      return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function getActiveDevice() {
+    try {
+      const list = JSON.parse(localStorage.getItem('beegps_devices') || '[]');
+      return Array.isArray(list) && list.length > 0 ? list[0] : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function updateMapPinVisual(iconKey) {
+    const emoji = ICON_EMOJIS[String(iconKey || '').toLowerCase()] || '🚗';
+
+    // Cambia el puntero en el mapa (Leaflet)
+    document.querySelectorAll('.leaflet-marker-icon').forEach(marker => {
+      if (marker.tagName !== 'IMG') {
+        const inner = marker.querySelector('span, div, i') || marker;
+        if (inner.textContent && inner.textContent.trim().length <= 4) {
+          inner.textContent = emoji;
+        }
+      }
+    });
+
+    // Cambia también el ícono de vista previa junto a Auto: ON/OFF
+    const previewSpan = bar.querySelector('span, div');
+    if (previewSpan && previewSpan.textContent.includes('(')) {
+      previewSpan.innerHTML = previewSpan.innerHTML.replace(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/gu, emoji);
+    }
+  }
+
+  function syncAll() {
+    const dev = getActiveDevice();
+    const icons = getSavedIcons();
+
+    if (unitInput && (!unitInput.value || unitInput.value.trim() === 'unidad_1')) {
+      if (dev && dev.uniqueId) {
+        unitInput.value = String(dev.uniqueId);
+        unitInput.dispatchEvent(new Event('input', { bubbles: true }));
+        unitInput.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    }
+
+    const currentId = unitInput ? unitInput.value.trim() : '';
+    const savedIcon =
+      (currentId && icons[currentId]) ||
+      (dev && dev.uniqueId && icons[String(dev.uniqueId)]) ||
+      (dev && dev.id && icons[String(dev.id)]);
+
+    if (savedIcon) {
+      if (iconSelect) {
+        iconSelect.value = savedIcon;
+        iconSelect.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      updateMapPinVisual(savedIcon);
+    }
+  }
+
+  saveBtn.addEventListener('click', function () {
+    const icons = getSavedIcons();
+    const dev = getActiveDevice();
+    const chosenIcon = iconSelect ? iconSelect.value : 'moto';
+    const typedId = unitInput ? unitInput.value.trim() : '';
+
+    if (typedId && typedId !== 'unidad_1') {
+      icons[typedId] = chosenIcon;
+    }
+    if (dev) {
+      if (dev.uniqueId) icons[String(dev.uniqueId)] = chosenIcon;
+      if (dev.id) icons[String(dev.id)] = chosenIcon;
+    }
+
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(icons));
+    updateMapPinVisual(chosenIcon);
+  }, true);
+
+  window.addEventListener('DOMContentLoaded', syncAll);
+  setInterval(syncAll, 2000);
+})();
+</script>
+
 </body>
 </html>
