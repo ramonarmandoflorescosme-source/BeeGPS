@@ -181,7 +181,7 @@
   const initialLat = typeof devices[0]?.lat === 'number' ? devices[0].lat : 19.192945;
   const initialLng = typeof devices[0]?.lng === 'number' ? devices[0].lng : -70.32482;
 
-  const map = L.map('map', { center: [initialLat, initialLng], zoom: 12, layers: [baseLayers[currentMapKey]] });
+  const map = L.map('map', { center: [initialLat, initialLng], zoom: 10, layers: [baseLayers[currentMapKey]] });
   map.on('click', (e) => {
     if (!pickingGeofence) return;
     pickingGeofence = false;
@@ -514,7 +514,7 @@
 
   function centerSelected() {
     const dev = devices.find(d => String(d.id) === String(selectedId));
-    if (dev && typeof dev.lat === 'number' && typeof dev.lng === 'number') map.setView([dev.lat, dev.lng], 15);
+    if (dev && typeof dev.lat === 'number' && typeof dev.lng === 'number') map.setView([dev.lat, dev.lng], 12);
   }
 
   async function addDevice() {
@@ -986,7 +986,7 @@
       const sel = devices.find(d => String(d.id) === String(selectedId)) || devices[0];
       if (sel && !hasCenteredOnRealFix && typeof sel.lat === 'number' && typeof sel.lng === 'number') {
         hasCenteredOnRealFix = true;
-        map.setView([sel.lat, sel.lng], 15);
+        map.setView([sel.lat, sel.lng], 13);
       }
 
       if (sel && sel.lastUpdate) {
@@ -1431,4 +1431,5 @@ function askDynamicCommandConfirm(type, dev) {
     overlay.classList.add('show');
   });
 }
+
 
