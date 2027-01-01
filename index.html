@@ -1806,6 +1806,7 @@
     pasola: '🛵',
     carro: '🚗',
     suv: '🚙',
+    jeepeta: '🚙',
     taxi: '🚕',
     van: '🚐',
     autobus: '🚌',
@@ -1846,17 +1847,24 @@
     }
   }
 
-  function getEmojiForValue(val) {
-    const clean = String(val || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  // Busca el emoji tanto por el value del <option> como por su texto visible
+  function resolveEmoji(valOrText) {
+    const raw = String(valOrText || '');
+    // Si ya trae un emoji en el texto de la opción, úsalo directo
+    const emojiMatch = raw.match(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/u);
+    if (emojiMatch) return emojiMatch[0];
+
+    const clean = raw.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     for (const key of Object.keys(ICON_EMOJIS)) {
       if (clean.includes(key)) return ICON_EMOJIS[key];
     }
-    return '🏍️';
+    return '📍';
   }
 
-  function updateMapPinVisual(iconKey) {
-    const emoji = getEmojiForValue(iconKey);
+  function updateMapPinVisual(iconKey, optionText) {
+    const emoji = resolveEmoji(optionText || iconKey);
 
+    // 1. Actualiza el puntero en el mapa Leaflet
     document.querySelectorAll('.leaflet-marker-icon').forEach(marker => {
       if (marker.tagName !== 'IMG') {
         const inner = marker.querySelector('span, div, i') || marker;
@@ -1866,21 +1874,32 @@
       }
     });
 
-    const previewSpan = bar.querySelector('span, div');
-    if (previewSpan && previewSpan.textContent.includes('(')) {
-      previewSpan.innerHTML = previewSpan.innerHTML.replace(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/gu, emoji);
-    }
+    // 2. Actualiza la vista previa de la barra superior (sin dejar que el script viejo la pise)
+    bar.querySelectorAll('span, div').forEach(el => {
+      if (el.children.length === 0 && /[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/u.test(el.textContent)) {
+        el.textContent = el.textContent.replace(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/gu, emoji);
+      }
+    });
   }
 
-  function loadInitialState() {
+  function findMatchingOption(savedValue) {
+    if (!iconSelect || !savedValue) return null;
+    const target = String(savedValue).toLowerCase();
+    for (const opt of Array.from(iconSelect.options)) {
+      if (opt.value.toLowerCase() === target || opt.text.toLowerCase().includes(target)) {
+        return opt;
+      }
+    }
+    return null;
+  }
+
+  function applySavedState() {
     const dev = getActiveDevice();
     const icons = getSavedIcons();
 
     if (unitInput && (!unitInput.value || unitInput.value.trim() === 'unidad_1')) {
       if (dev && dev.uniqueId) {
         unitInput.value = String(dev.uniqueId);
-        unitInput.dispatchEvent(new Event('input', { bubbles: true }));
-        unitInput.dispatchEvent(new Event('change', { bubbles: true }));
       }
     }
 
@@ -1891,58 +1910,56 @@
       (dev && dev.id && icons[String(dev.id)]);
 
     if (savedIcon) {
-      if (iconSelect && !userIsSelecting) {
-        iconSelect.value = savedIcon;
+      const opt = findMatchingOption(savedIcon);
+      if (iconSelect && !userIsSelecting && opt) {
+        iconSelect.value = opt.value;
       }
-      updateMapPinVisual(savedIcon);
+      updateMapPinVisual(savedIcon, opt ? opt.text : savedIcon);
     }
   }
 
-  // Pausa cualquier recarga automática mientras el usuario elige un vehículo
   if (iconSelect) {
+    iconSelect.addEventListener('pointerdown', () => { userIsSelecting = true; });
     iconSelect.addEventListener('focus', () => { userIsSelecting = true; });
     iconSelect.addEventListener('change', () => {
       userIsSelecting = true;
-      updateMapPinVisual(iconSelect.value);
+      const opt = iconSelect.options[iconSelect.selectedIndex];
+      updateMapPinVisual(iconSelect.value, opt ? opt.text : '');
     });
   }
 
-  saveBtn.addEventListener('click', function () {
+  // Intercepta el clic ANTES que el script viejo para guardar cualquier opción
+  saveBtn.addEventListener('click', function (e) {
+    e.stopImmediatePropagation();
+
     const icons = getSavedIcons();
     const dev = getActiveDevice();
-    const chosenIcon = iconSelect ? iconSelect.value : 'moto';
+    const opt = iconSelect ? iconSelect.options[iconSelect.selectedIndex] : null;
+    const chosenValue = opt ? opt.value : 'moto';
+    const chosenText = opt ? opt.text : '';
     const typedId = unitInput ? unitInput.value.trim() : '';
 
     if (typedId && typedId !== 'unidad_1') {
-      icons[typedId] = chosenIcon;
+      icons[typedId] = chosenValue;
     }
     if (dev) {
-      if (dev.uniqueId) icons[String(dev.uniqueId)] = chosenIcon;
-      if (dev.id) icons[String(dev.id)] = chosenIcon;
+      if (dev.uniqueId) icons[String(dev.uniqueId)] = chosenValue;
+      if (dev.id) icons[String(dev.id)] = chosenValue;
     }
 
     localStorage.setItem(STORAGE_KEY, JSON.stringify(icons));
     userIsSelecting = false;
-    updateMapPinVisual(chosenIcon);
+    updateMapPinVisual(chosenValue, chosenText);
   }, true);
 
-  window.addEventListener('DOMContentLoaded', loadInitialState);
-  setTimeout(loadInitialState, 800);
-
-  // Solo refresca el puntero del mapa con lo que ya está guardado, sin tocar el menú
+  window.addEventListener('DOMContentLoaded', applySavedState);
+  setTimeout(applySavedState, 600);
   setInterval(function () {
-    if (userIsSelecting) return;
-    const dev = getActiveDevice();
-    const icons = getSavedIcons();
-    const currentId = unitInput ? unitInput.value.trim() : '';
-    const savedIcon =
-      (currentId && icons[currentId]) ||
-      (dev && dev.uniqueId && icons[String(dev.uniqueId)]) ||
-      (dev && dev.id && icons[String(dev.id)]);
-    if (savedIcon) updateMapPinVisual(savedIcon);
-  }, 2000);
+    if (!userIsSelecting) applySavedState();
+  }, 1500);
 })();
 </script>
+
 
 
 </body>
