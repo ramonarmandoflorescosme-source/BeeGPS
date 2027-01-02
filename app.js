@@ -836,13 +836,79 @@
     if (!document.getElementById('histTo').value) document.getElementById('histTo').value = toDatetimeLocal(now);
     openModal('historyModal');
   }
-  function clearHistoryOverlay() {
+  function clearHistoryOverlay() { if (window.historyStopsLayer) { try { map.removeLayer(window.historyStopsLayer); } catch(e){} }
     if (historyLayer) { map.removeLayer(historyLayer); historyLayer = null; }
     lastHistoryPoints = null;
     renderSpeedLegend(false);
     document.getElementById('histSummary').textContent = '';
   }
-  function drawHistoryPoints(points, colorBySpeed, fit = true) {
+  function drawHistoryPoints(pts, colorBySpeed, isLocal) {
+  // Limpiar marcadores previos de paradas si existen
+  if (window.historyStopsLayer) {
+    try { map.removeLayer(window.historyStopsLayer); } catch (e) {}
+  }
+  window.historyStopsLayer = L.layerGroup().addTo(map);
+
+  const formatStopDur = (ms) => {
+    const mins = Math.round(ms / 60000);
+    if (mins < 60) return `${mins} min`;
+    const hrs = Math.floor(mins / 60);
+    const rem = mins % 60;
+    return rem > 0 ? `${hrs} h ${rem} min` : `${hrs} h`;
+  };
+
+  let stopStart = null;
+  let totalStopMs = 0;
+  let stopCount = 0;
+
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i];
+    const t = p.time ? new Date(p.time).getTime() : null;
+    const isStopped = (p.speed || 0) <= 2;
+
+    if (isStopped && t) {
+      if (!stopStart) stopStart = { p, t };
+    } else if (!isStopped && stopStart && t) {
+      const dur = t - stopStart.t;
+      if (dur >= 120000) { // Parada >= 2 minutos
+        stopCount++;
+        totalStopMs += dur;
+        const arrStr = new Date(stopStart.t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        const depStr = new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        const icon = L.divIcon({
+          className: 'beegps-stop-pin',
+          html: `<div style="background:#1e293b;color:#fbbf24;border:2px solid #f59e0b;border-radius:12px;padding:2px 6px;font-size:11px;font-weight:bold;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.5);">🅿️ ${formatStopDur(dur)}</div>`,
+          iconSize: [74, 22],
+          iconAnchor: [37, 11]
+        });
+        L.marker([stopStart.p.lat, stopStart.p.lng], { icon })
+          .bindPopup(`<b>🅿️ Parada #${stopCount}</b><br>⏱️ Duración: <b>${formatStopDur(dur)}</b><br>📥 Llegada: ${arrStr}<br>📤 Salida: ${depStr}`)
+          .addTo(window.historyStopsLayer);
+      }
+      stopStart = null;
+    }
+  }
+
+  // Si terminó el historial aún estacionado
+  if (stopStart && pts.length > 0) {
+    const lastT = pts[pts.length - 1].time ? new Date(pts[pts.length - 1].time).getTime() : null;
+    if (lastT && (lastT - stopStart.t) >= 120000) {
+      const dur = lastT - stopStart.t;
+      stopCount++;
+      totalStopMs += dur;
+      const arrStr = new Date(stopStart.t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const icon = L.divIcon({
+        className: 'beegps-stop-pin',
+        html: `<div style="background:#1e293b;color:#fbbf24;border:2px solid #f59e0b;border-radius:12px;padding:2px 6px;font-size:11px;font-weight:bold;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.5);">🅿️ ${formatStopDur(dur)}</div>`,
+        iconSize: [74, 22],
+        iconAnchor: [37, 11]
+      });
+      L.marker([stopStart.p.lat, stopStart.p.lng], { icon })
+        .bindPopup(`<b>🅿️ Parada #${stopCount} (En curso)</b><br>⏱️ Duración: <b>${formatStopDur(dur)}</b><br>📥 Llegada: ${arrStr}`)
+        .addTo(window.historyStopsLayer);
+    }
+  }
+  window.lastHistoryStopsInfo = stopCount > 0 ? ` • 🅿️ ${stopCount} parada(s) (${formatStopDur(totalStopMs)})` : '';
     if (historyLayer) { map.removeLayer(historyLayer); historyLayer = null; }
     if (!points || points.length < 2) { renderSpeedLegend(false); return; }
     lastHistoryPoints = points;
@@ -901,7 +967,7 @@
         return;
       }
       drawHistoryPoints(pts, colorBySpeed, true);
-      summary.textContent = `Trayectoria cargada: ${pts.length} puntos.`;
+      summary.textContent = `Trayectoria cargada: ${pts.length} puntos${window.lastHistoryStopsInfo || ""}.`;
     } catch (e) {
       summary.textContent = `Error al cargar historial: ${e.message}`;
     }
@@ -1431,6 +1497,8 @@ function askDynamicCommandConfirm(type, dev) {
     overlay.classList.add('show');
   });
 }
+
+
 
 
 
