@@ -139,7 +139,7 @@
   // Seguridad: la contraseña se guarda en sessionStorage (se borra al cerrar la pestaña)
   const savedPass = sessionStorage.getItem('beegps_pass') || '';
   const storedCfg = JSON.parse(localStorage.getItem('beegps_config')) || {};
-  let config = { ...DEFAULT_CONFIG, ...storedCfg, pass: savedPass || storedCfg.pass || '' };
+  let config = { ...DEFAULT_CONFIG, ...storedCfg, pass: savedPass || '' };
 
   let devices = JSON.parse(localStorage.getItem('beegps_devices')) || [];
   let assignments = JSON.parse(localStorage.getItem('beegps_assignments')) || {};
@@ -1264,7 +1264,7 @@
     }
 
     function resolveDeviceIds(rawValue) {
-      const raw = String(rawValue || '9176460881').trim();
+      const raw = String(rawValue || '').trim();
       const ids = new Set([raw]);
       try {
         const devs = JSON.parse(localStorage.getItem('beegps_devices') || '[]');
@@ -1325,7 +1325,7 @@
     if (!sel || !btn) return;
 
     function syncUI() {
-      const raw = (idInput && idInput.value ? idInput.value : '9176460881').trim();
+      const raw = (idInput && idInput.value ? idInput.value : '').trim();
       const ids = resolveDeviceIds(raw);
       const saved = readIcons();
       const key = ids.map(id => saved[id]).find(k => ICONS[k]) || 'moto';
@@ -1334,7 +1334,7 @@
     }
 
     btn.onclick = () => {
-      const raw = (idInput && idInput.value ? idInput.value : '9176460881').trim();
+      const raw = (idInput && idInput.value ? idInput.value : '').trim();
       const key = sel.value || 'moto';
       const ids = resolveDeviceIds(raw);
       const saved = readIcons();
@@ -1363,234 +1363,6 @@
     });
     syncUI();
   })();
-
-(function () {
-  const STORAGE_KEY = 'beegps_device_icons_v1_v3';
-
-  const VEHICLE_OPTIONS = [
-    { value: 'moto', label: '🏍️ Moto' },
-    { value: 'pasola', label: '🛵 Pasola' },
-    { value: 'carro', label: '🚗 Carro' },
-    { value: 'suv', label: '🚙 SUV / Jeepeta' },
-    { value: 'taxi', label: '🚕 Taxi' },
-    { value: 'van', label: '🚐 Van / Minibús' },
-    { value: 'autobus', label: '🚌 Autobús' },
-    { value: 'pickup', label: '🛻 Pickup' },
-    { value: 'camion', label: '🚚 Camión' },
-    { value: 'trailer', label: '🚛 Tráiler' },
-    { value: 'grua', label: '🏗️ Grúa' },
-    { value: 'pesado', label: '🚜 Equipo Pesado' },
-    { value: 'barco', label: '🚢 Barco / Lancha' },
-    { value: 'bicicleta', label: '🚲 Bicicleta' },
-    { value: 'pin', label: '📍 Pin GPS' }
-  ];
-
-  function getSavedIcons() {
-    try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); }
-    catch (e) { return {}; }
-  }
-
-  function getActiveDevice() {
-    try {
-      const list = JSON.parse(localStorage.getItem('beegps_devices') || '[]');
-      return Array.isArray(list) && list.length > 0 ? list[0] : null;
-    } catch (e) { return null; }
-  }
-
-  function resolveEmoji(val) {
-    const clean = String(val || '').toLowerCase();
-    const found = VEHICLE_OPTIONS.find(v => clean.includes(v.value) || v.label.toLowerCase().includes(clean));
-    return found ? found.label.split(' ')[0] : '🚗';
-  }
-
-  function updateMapPinVisual(iconKey) {
-    const emoji = resolveEmoji(iconKey);
-    document.querySelectorAll('.leaflet-marker-icon').forEach(marker => {
-      if (marker.tagName !== 'IMG') {
-        const inner = marker.querySelector('span, div, i') || marker;
-        if (inner.textContent && inner.textContent.trim().length <= 4) {
-          inner.textContent = emoji;
-        }
-      }
-    });
-  }
-
-  const topSaveBtn = Array.from(document.querySelectorAll('button')).find(
-    b => b.textContent && b.textContent.toLowerCase().includes('guardar ícono')
-  );
-  const topBar = topSaveBtn ? topSaveBtn.parentElement : null;
-  const unitInput = topBar ? topBar.querySelector('input[type="text"], input:not([type])') : null;
-  const topSelect = topBar ? topBar.querySelector('select') : null;
-
-  if (topSaveBtn) topSaveBtn.style.display = 'none';
-  if (topSelect) topSelect.style.display = 'none';
-
-  function injectIconSelectorIntoAssignment() {
-    if (document.getElementById('beegps-assign-icon-box')) return;
-
-    const assignHeading = Array.from(document.querySelectorAll('h2, h3, h4, div, span')).find(
-      el => el.children.length === 0 && /asignaci[oó]n/i.test(el.textContent) && el.closest('[class*="modal"], [id*="modal"], [role="dialog"]')
-    );
-
-    const modalContainer = assignHeading
-      ? assignHeading.closest('[class*="modal"], [id*="modal"], [role="dialog"]')
-      : null;
-
-    if (!modalContainer) return;
-
-    const targetForm = modalContainer.querySelector('form, .modal-body') || modalContainer;
-    const box = document.createElement('div');
-    box.id = 'beegps-assign-icon-box';
-
-    const optionsHtml = VEHICLE_OPTIONS.map(
-      o => `<option value="${o.value}">${o.label}</option>`
-    ).join('');
-
-    box.innerHTML = `
-      <label>Ícono del vehículo en el mapa</label>
-      <div id="beegps-assign-icon-row">
-        <select id="beegps-assign-icon-select">${optionsHtml}</select>
-        <button type="button" id="beegps-assign-icon-save">Guardar ícono</button>
-      </div>
-    `;
-
-    targetForm.appendChild(box);
-
-    const dev = getActiveDevice();
-    const icons = getSavedIcons();
-    const currentId = unitInput ? unitInput.value.trim() : '';
-    const saved = (currentId && icons[currentId]) || (dev && dev.uniqueId && icons[String(dev.uniqueId)]) || 'moto';
-    const sel = document.getElementById('beegps-assign-icon-select');
-    if (sel) sel.value = saved;
-
-    document.getElementById('beegps-assign-icon-save').addEventListener('click', function () {
-      const chosen = sel.value;
-      const latestIcons = getSavedIcons();
-      const activeDev = getActiveDevice();
-      const idVal = unitInput ? unitInput.value.trim() : '';
-
-      if (idVal && idVal !== 'unidad_1') latestIcons[idVal] = chosen;
-      if (activeDev) {
-        if (activeDev.uniqueId) latestIcons[String(activeDev.uniqueId)] = chosen;
-        if (activeDev.id) latestIcons[String(activeDev.id)] = chosen;
-      }
-
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(latestIcons));
-      updateMapPinVisual(chosen);
-
-      const btn = this;
-      const oldText = btn.textContent;
-      btn.textContent = '✓ Guardado';
-      setTimeout(() => { btn.textContent = oldText; }, 1400);
-    });
-  }
-
-    // Detecta tanto "Apagar Motor / Stop Engine" como "Restaurar / Restore"
-  const stopBtn = Array.from(document.querySelectorAll('button')).find(
-    b => b.textContent && /(apagar motor|stop engine)/i.test(b.textContent)
-  );
-  const restoreBtn = Array.from(document.querySelectorAll('button')).find(
-    b => b.textContent && /(restaurar|restore)/i.test(b.textContent)
-  );
-
-  const overlay = document.getElementById('beegps-confirm-overlay');
-  if (overlay) overlay.style.display = 'none';
-  let pendingButton = null;
-  let allowRealAction = false;
-
-  function openConfirmModal(targetBtn, mode) {
-    const dev = getActiveDevice();
-    const unitLabel = document.getElementById('beegps-confirm-unit-name');
-    const titleEl = overlay.querySelector('.bee-modal-title');
-    const descEl = overlay.querySelector('.bee-modal-desc');
-    const warnEl = overlay.querySelector('.bee-modal-warn');
-    const confirmActionBtn = document.getElementById('beegps-confirm-stop');
-
-    if (unitLabel) {
-      unitLabel.textContent = (unitInput && unitInput.value.trim()) || (dev && dev.uniqueId) || '9176460881';
-    }
-
-    if (mode === 'restore') {
-      if (titleEl) titleEl.textContent = '¿Restaurar el motor?';
-      if (descEl) descEl.textContent = 'Se enviará a esta unidad la orden de habilitar nuevamente el encendido.';
-      if (warnEl) warnEl.textContent = '⚠️ Confirma que deseas reactivar el paso de corriente/combustible.';
-      if (confirmActionBtn) {
-        confirmActionBtn.textContent = 'Restaurar motor';
-        confirmActionBtn.style.setProperty('background', '#10b981', 'important');
-      }
-    } else {
-      if (titleEl) titleEl.textContent = '¿Apagar el motor?';
-      if (descEl) descEl.textContent = 'Se enviará a esta unidad la orden de cortar el encendido del motor.';
-      if (warnEl) warnEl.textContent = '⚠️ Confirma solo si el vehículo está detenido en un lugar seguro.';
-      if (confirmActionBtn) {
-        confirmActionBtn.textContent = 'Apagar motor';
-        confirmActionBtn.style.setProperty('background', '#dc2626', 'important');
-      }
-    }
-
-    pendingButton = targetBtn;
-    overlay.style.display = 'flex';
-  }
-
-  if (overlay) {
-    if (stopBtn) {
-      stopBtn.addEventListener('click', function (e) {
-        if (allowRealAction) { allowRealAction = false; return; }
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        openConfirmModal(stopBtn, 'stop');
-      }, true);
-    }
-
-    if (restoreBtn) {
-      restoreBtn.addEventListener('click', function (e) {
-        if (allowRealAction) { allowRealAction = false; return; }
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        openConfirmModal(restoreBtn, 'restore');
-      }, true);
-    }
-
-    document.getElementById('beegps-cancel-stop')?.addEventListener('click', function () {
-      overlay.style.display = 'none';
-      pendingButton = null;
-    });
-
-    document.getElementById('beegps-confirm-stop')?.addEventListener('click', function () {
-      overlay.style.display = 'none';
-      if (pendingButton) {
-        allowRealAction = true;
-        pendingButton.click();
-        pendingButton = null;
-      }
-    });
-  }
-
-  function syncSystem() {
-    const dev = getActiveDevice();
-    const icons = getSavedIcons();
-
-    if (unitInput && (!unitInput.value || unitInput.value.trim() === 'unidad_1')) {
-      if (dev && dev.uniqueId) unitInput.value = String(dev.uniqueId);
-    }
-
-    const currentId = unitInput ? unitInput.value.trim() : '';
-    const savedIcon =
-      (currentId && icons[currentId]) ||
-      (dev && dev.uniqueId && icons[String(dev.uniqueId)]) ||
-      (dev && dev.id && icons[String(dev.id)]);
-
-    if (savedIcon) updateMapPinVisual(savedIcon);
-    injectIconSelectorIntoAssignment();
-  }
-
-  window.addEventListener('DOMContentLoaded', syncSystem);
-  setInterval(syncSystem, 1200);
-})();
-
-
-
-
 
 // === CONTROL DINÁMICO DE COMANDOS REMOTOS ===
 function showBeeToast(msg) {
