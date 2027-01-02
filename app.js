@@ -1347,12 +1347,12 @@
       }, true);
     }
 
-    document.getElementById('beegps-cancel-stop').addEventListener('click', function () {
+    document.getElementById('beegps-cancel-stop')?.addEventListener('click', function () {
       overlay.style.display = 'none';
       pendingButton = null;
     });
 
-    document.getElementById('beegps-confirm-stop').addEventListener('click', function () {
+    document.getElementById('beegps-confirm-stop')?.addEventListener('click', function () {
       overlay.style.display = 'none';
       if (pendingButton) {
         allowRealAction = true;
@@ -1431,5 +1431,6 @@ function askDynamicCommandConfirm(type, dev) {
     overlay.classList.add('show');
   });
 }
+
 
 
