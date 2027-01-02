@@ -186,7 +186,7 @@
         position: fixed;
         left: 10px;
         right: 10px;
-        bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+        bottom: calc(38px + env(safe-area-inset-bottom, 0px));
         z-index: 1200;
         background: var(--panel);
         border: 1px solid var(--border);
@@ -223,7 +223,7 @@
       }
 
       .del-btn, .pager button { min-width: 36px; min-height: 34px; }
-      .speed-legend { bottom: calc(134px + env(safe-area-inset-bottom, 0px)); right: 10px; }
+      .speed-legend { bottom: calc(116px + env(safe-area-inset-bottom, 0px)); right: 10px; }
     }
     .vehicle-picker-bar {
       display: flex;
@@ -279,12 +279,12 @@
 .cmd-btn-cancel { background: #334155; color: #e2e8f0; border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 12px 10px; font-size: 0.86rem; font-weight: 600; cursor: pointer; }
 .cmd-btn-confirm { background: linear-gradient(135deg, #ef4444, #dc2626); color: #fff; border: none; border-radius: 12px; padding: 12px 10px; font-size: 0.86rem; font-weight: 700; cursor: pointer; box-shadow: 0 6px 18px rgba(220, 38, 38, 0.4); }
 .cmd-card.is-restore .cmd-btn-confirm { background: linear-gradient(135deg, #22c55e, #16a34a); box-shadow: 0 6px 18px rgba(22, 163, 74, 0.4); }
-.beegps-toast { position: fixed; bottom: calc(134px + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%) translateY(20px); background: rgba(15, 23, 42, 0.95); color: #f8fafc; border: 1px solid rgba(255,255,255,0.15); padding: 10px 18px; border-radius: 99px; font-size: 0.82rem; font-weight: 600; z-index: 3500; opacity: 0; pointer-events: none; transition: all 0.25s ease; box-shadow: 0 10px 25px rgba(0,0,0,0.4); }
+.beegps-toast { position: fixed; bottom: calc(116px + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%) translateY(20px); background: rgba(15, 23, 42, 0.95); color: #f8fafc; border: 1px solid rgba(255,255,255,0.15); padding: 10px 18px; border-radius: 99px; font-size: 0.82rem; font-weight: 600; z-index: 3500; opacity: 0; pointer-events: none; transition: all 0.25s ease; box-shadow: 0 10px 25px rgba(0,0,0,0.4); }
 .beegps-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 /* === REPRODUCTOR DE HISTORIAL (PLAYBACK) === */
 .hist-player {
   position: fixed;
-  bottom: calc(134px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(116px + env(safe-area-inset-bottom, 0px));
   left: 50%;
   transform: translateX(-50%);
   width: min(94%, 460px);
@@ -338,4 +338,5 @@
 @media (min-width: 769px) {
   .hist-player { bottom: 20px; }
 }
+
 
