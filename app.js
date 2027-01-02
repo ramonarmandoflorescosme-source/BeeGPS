@@ -836,97 +836,235 @@
     if (!document.getElementById('histTo').value) document.getElementById('histTo').value = toDatetimeLocal(now);
     openModal('historyModal');
   }
-  function clearHistoryOverlay() { if (window.historyStopsLayer) { try { map.removeLayer(window.historyStopsLayer); } catch(e){} }
+   let histPlayTimer = null;
+  let histPlayIndex = 0;
+  let histIsPlaying = false;
+  let histLoop = false;
+  let histGhostMarker = null;
+
+  function clearHistoryOverlay() {
+    stopHistoryPlay();
+    const player = document.getElementById('histPlayer');
+    if (player) player.classList.remove('show');
+    if (histGhostMarker) { try { map.removeLayer(histGhostMarker); } catch (e) {} histGhostMarker = null; }
+    if (window.historyStopsLayer) { try { map.removeLayer(window.historyStopsLayer); } catch (e) {} }
     if (historyLayer) { map.removeLayer(historyLayer); historyLayer = null; }
     lastHistoryPoints = null;
     renderSpeedLegend(false);
     document.getElementById('histSummary').textContent = '';
   }
-  function drawHistoryPoints(pts, colorBySpeed, isLocal) {
-  // Limpiar marcadores previos de paradas si existen
-  if (window.historyStopsLayer) {
-    try { map.removeLayer(window.historyStopsLayer); } catch (e) {}
+
+  function closeHistoryPlayer() {
+    stopHistoryPlay();
+    const player = document.getElementById('histPlayer');
+    if (player) player.classList.remove('show');
+    if (histGhostMarker) { try { map.removeLayer(histGhostMarker); } catch (e) {} histGhostMarker = null; }
   }
-  window.historyStopsLayer = L.layerGroup().addTo(map);
 
-  const formatStopDur = (ms) => {
-    const mins = Math.round(ms / 60000);
-    if (mins < 60) return `${mins} min`;
-    const hrs = Math.floor(mins / 60);
-    const rem = mins % 60;
-    return rem > 0 ? `${hrs} h ${rem} min` : `${hrs} h`;
-  };
+  function initHistoryPlayer(pts) {
+    stopHistoryPlay();
+    histPlayIndex = 0;
+    const player = document.getElementById('histPlayer');
+    const slider = document.getElementById('histSlider');
+    if (!player || !slider || !pts || pts.length < 2) return;
 
-  let stopStart = null;
-  let totalStopMs = 0;
-  let stopCount = 0;
+    slider.max = pts.length - 1;
+    slider.value = 0;
+    player.classList.add('show');
 
-  for (let i = 0; i < pts.length; i++) {
-    const p = pts[i];
-    const t = p.time ? new Date(p.time).getTime() : null;
-    const isStopped = (p.speed || 0) <= 2;
+    const dev = devices.find(d => String(d.id) === String(selectedId));
+    const emoji = window.getSavedVehicleIcon ? window.getSavedVehicleIcon(dev) : '🚗';
+    const icon = L.divIcon({
+      className: 'beegps-emoji-divicon',
+      html: `<div class="park-emoji-marker" style="font-size:28px;">${emoji}</div>`,
+      iconSize: [34, 34],
+      iconAnchor: [17, 17]
+    });
 
-    if (isStopped && t) {
-      if (!stopStart) stopStart = { p, t };
-    } else if (!isStopped && stopStart && t) {
-      const dur = t - stopStart.t;
-      if (dur >= 120000) { // Parada >= 2 minutos
-        stopCount++;
-        totalStopMs += dur;
-        const arrStr = new Date(stopStart.t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        const depStr = new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        const icon = L.divIcon({
-          className: 'beegps-stop-pin',
-          html: `<div style="background:#1e293b;color:#fbbf24;border:2px solid #f59e0b;border-radius:12px;padding:2px 6px;font-size:11px;font-weight:bold;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.5);">🅿️ ${formatStopDur(dur)}</div>`,
-          iconSize: [74, 22],
-          iconAnchor: [37, 11]
-        });
-        L.marker([stopStart.p.lat, stopStart.p.lng], { icon })
-          .bindPopup(`<b>🅿️ Parada #${stopCount}</b><br>⏱️ Duración: <b>${formatStopDur(dur)}</b><br>📥 Llegada: ${arrStr}<br>📤 Salida: ${depStr}`)
-          .addTo(window.historyStopsLayer);
+    if (histGhostMarker) { try { map.removeLayer(histGhostMarker); } catch (e) {} }
+    histGhostMarker = L.marker([pts[0].lat, pts[0].lng], { icon, zIndexOffset: 1000 }).addTo(map);
+    updateHistoryPlayerUI(0);
+  }
+
+  function updateHistoryPlayerUI(idx) {
+    if (!lastHistoryPoints || !lastHistoryPoints[idx]) return;
+    const p = lastHistoryPoints[idx];
+    const slider = document.getElementById('histSlider');
+    const timeEl = document.getElementById('histPlayTime');
+    const spdEl = document.getElementById('histPlaySpeed');
+
+    if (slider) slider.value = idx;
+    if (timeEl) {
+      const tStr = p.time ? new Date(p.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : `Punto ${idx + 1}`;
+      timeEl.textContent = `🕒 ${tStr}`;
+    }
+    if (spdEl) spdEl.textContent = `${p.speed ?? 0} km/h`;
+
+    if (histGhostMarker) {
+      histGhostMarker.setLatLng([p.lat, p.lng]);
+      if (histIsPlaying) map.panTo([p.lat, p.lng], { animate: true, duration: 0.25 });
+    }
+  }
+
+  function toggleHistoryPlay() {
+    if (!lastHistoryPoints || lastHistoryPoints.length < 2) return;
+    if (histIsPlaying) {
+      pauseHistoryPlay();
+    } else {
+      if (histPlayIndex >= lastHistoryPoints.length - 1) histPlayIndex = 0;
+      histIsPlaying = true;
+      const btn = document.getElementById('histPlayBtn');
+      if (btn) btn.textContent = '⏸️';
+      scheduleNextHistoryStep();
+    }
+  }
+
+  function pauseHistoryPlay() {
+    histIsPlaying = false;
+    clearTimeout(histPlayTimer);
+    const btn = document.getElementById('histPlayBtn');
+    if (btn) btn.textContent = '▶️';
+  }
+
+  function stopHistoryPlay() {
+    pauseHistoryPlay();
+    histPlayIndex = 0;
+    if (lastHistoryPoints && lastHistoryPoints.length > 0) updateHistoryPlayerUI(0);
+  }
+
+  function toggleHistoryLoop() {
+    histLoop = !histLoop;
+    const btn = document.getElementById('histLoopBtn');
+    if (btn) btn.classList.toggle('active', histLoop);
+  }
+
+  function scrubHistoryPlay(val) {
+    pauseHistoryPlay();
+    histPlayIndex = Number(val) || 0;
+    updateHistoryPlayerUI(histPlayIndex);
+  }
+
+  function scheduleNextHistoryStep() {
+    if (!histIsPlaying || !lastHistoryPoints) return;
+    if (histPlayIndex >= lastHistoryPoints.length - 1) {
+      if (histLoop) {
+        histPlayIndex = 0;
+        updateHistoryPlayerUI(0);
+      } else {
+        pauseHistoryPlay();
+        return;
       }
-      stopStart = null;
     }
+
+    const curr = lastHistoryPoints[histPlayIndex];
+    const next = lastHistoryPoints[histPlayIndex + 1];
+    const mult = Number(document.getElementById('histSpeedMult')?.value || 1);
+
+    let realDeltaMs = 1000;
+    if (curr.time && next.time) {
+      const diff = new Date(next.time).getTime() - new Date(curr.time).getTime();
+      if (diff > 0) realDeltaMs = diff;
+    }
+
+    const maxWait = mult === 1 ? 4000 : 1200;
+    const delay = Math.max(60, Math.min(maxWait, Math.round(realDeltaMs / mult)));
+
+    histPlayTimer = setTimeout(() => {
+      histPlayIndex++;
+      updateHistoryPlayerUI(histPlayIndex);
+      scheduleNextHistoryStep();
+    }, delay);
   }
 
-  // Si terminó el historial aún estacionado
-  if (stopStart && pts.length > 0) {
-    const lastT = pts[pts.length - 1].time ? new Date(pts[pts.length - 1].time).getTime() : null;
-    if (lastT && (lastT - stopStart.t) >= 120000) {
-      const dur = lastT - stopStart.t;
-      stopCount++;
-      totalStopMs += dur;
-      const arrStr = new Date(stopStart.t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      const icon = L.divIcon({
-        className: 'beegps-stop-pin',
-        html: `<div style="background:#1e293b;color:#fbbf24;border:2px solid #f59e0b;border-radius:12px;padding:2px 6px;font-size:11px;font-weight:bold;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.5);">🅿️ ${formatStopDur(dur)}</div>`,
-        iconSize: [74, 22],
-        iconAnchor: [37, 11]
-      });
-      L.marker([stopStart.p.lat, stopStart.p.lng], { icon })
-        .bindPopup(`<b>🅿️ Parada #${stopCount} (En curso)</b><br>⏱️ Duración: <b>${formatStopDur(dur)}</b><br>📥 Llegada: ${arrStr}`)
-        .addTo(window.historyStopsLayer);
+  function drawHistoryPoints(pts, colorBySpeed, fit) {
+    if (window.historyStopsLayer) {
+      try { map.removeLayer(window.historyStopsLayer); } catch (e) {}
     }
-  }
-  window.lastHistoryStopsInfo = stopCount > 0 ? ` • 🅿️ ${stopCount} parada(s) (${formatStopDur(totalStopMs)})` : '';
+    window.historyStopsLayer = L.layerGroup().addTo(map);
+
+    const formatStopDur = (ms) => {
+      const mins = Math.round(ms / 60000);
+      if (mins < 60) return `${mins} min`;
+      const hrs = Math.floor(mins / 60);
+      const rem = mins % 60;
+      return rem > 0 ? `${hrs} h ${rem} min` : `${hrs} h`;
+    };
+
+    let stopStart = null;
+    let totalStopMs = 0;
+    let stopCount = 0;
+
+    if (Array.isArray(pts)) {
+      for (let i = 0; i < pts.length; i++) {
+        const p = pts[i];
+        const t = p.time ? new Date(p.time).getTime() : null;
+        const isStopped = (p.speed || 0) <= 2;
+
+        if (isStopped && t) {
+          if (!stopStart) stopStart = { p, t };
+        } else if (!isStopped && stopStart && t) {
+          const dur = t - stopStart.t;
+          if (dur >= 120000) {
+            stopCount++;
+            totalStopMs += dur;
+            const arrStr = new Date(stopStart.t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            const depStr = new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            const icon = L.divIcon({
+              className: 'beegps-stop-pin',
+              html: `<div style="background:#1e293b;color:#fbbf24;border:2px solid #f59e0b;border-radius:12px;padding:2px 6px;font-size:11px;font-weight:bold;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.5);">🅿️ ${formatStopDur(dur)}</div>`,
+              iconSize: [34, 34],
+              iconAnchor: [37, 11]
+            });
+            L.marker([stopStart.p.lat, stopStart.p.lng], { icon })
+              .bindPopup(`<b>🅿️ Parada #${stopCount}</b><br>⏱️ Duración: <b>${formatStopDur(dur)}</b><br>📥 Llegada: ${arrStr}<br>📤 Salida: ${depStr}`)
+              .addTo(window.historyStopsLayer);
+          }
+          stopStart = null;
+        }
+      }
+
+      if (stopStart && pts.length > 0) {
+        const lastT = pts[pts.length - 1].time ? new Date(pts[pts.length - 1].time).getTime() : null;
+        if (lastT && (lastT - stopStart.t) >= 120000) {
+          const dur = lastT - stopStart.t;
+          stopCount++;
+          totalStopMs += dur;
+          const arrStr = new Date(stopStart.t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          const icon = L.divIcon({
+            className: 'beegps-stop-pin',
+            html: `<div style="background:#1e293b;color:#fbbf24;border:2px solid #f59e0b;border-radius:12px;padding:2px 6px;font-size:11px;font-weight:bold;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.5);">🅿️ ${formatStopDur(dur)}</div>`,
+            iconSize: [34, 34],
+            iconAnchor: [37, 11]
+          });
+          L.marker([stopStart.p.lat, stopStart.p.lng], { icon })
+            .bindPopup(`<b>🅿️ Parada #${stopCount} (En curso)</b><br>⏱️ Duración: <b>${formatStopDur(dur)}</b><br>📥 Llegada: ${arrStr}`)
+            .addTo(window.historyStopsLayer);
+        }
+      }
+    }
+
+    window.lastHistoryStopsInfo = stopCount > 0 ? ` • 🅿️ ${stopCount} parada(s) (${formatStopDur(totalStopMs)})` : '';
     if (historyLayer) { map.removeLayer(historyLayer); historyLayer = null; }
-    if (!points || points.length < 2) { renderSpeedLegend(false); return; }
-    lastHistoryPoints = points;
+    if (!pts || pts.length < 2) { renderSpeedLegend(false); return; }
+    lastHistoryPoints = pts;
     const group = L.layerGroup();
     if (colorBySpeed) {
-      for (let i = 1; i < points.length; i++) {
-        const p1 = points[i - 1], p2 = points[i];
+      for (let i = 1; i < pts.length; i++) {
+        const p1 = pts[i - 1], p2 = pts[i];
         const color = getSpeedRangeFor(p2.speed).color;
         L.polyline([[p1.lat, p1.lng], [p2.lat, p2.lng]], { color, weight: 5, opacity: 0.9 }).addTo(group);
       }
       renderSpeedLegend(true);
     } else {
-      L.polyline(points.map(p => [p.lat, p.lng]), { color: '#2563eb', weight: 4 }).addTo(group);
+      L.polyline(pts.map(p => [p.lat, p.lng]), { color: '#2563eb', weight: 4 }).addTo(group);
       renderSpeedLegend(false);
     }
     historyLayer = group.addTo(map);
-    if (fit) map.fitBounds(L.latLngBounds(points.map(p => [p.lat, p.lng])), { padding: [30, 30] });
+    if (fit) map.fitBounds(L.latLngBounds(pts.map(p => [p.lat, p.lng])), { padding: [30, 30] });
+
+    initHistoryPlayer(pts);
   }
+
   async function loadHistory() {
     const dev = devices.find(d => String(d.id) === String(selectedId));
     if (!dev) return alert(t('noUnit'));
@@ -1497,6 +1635,7 @@ function askDynamicCommandConfirm(type, dev) {
     overlay.classList.add('show');
   });
 }
+
 
 
 

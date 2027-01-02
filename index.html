@@ -381,6 +381,26 @@
 
 
 
+<div id="histPlayer" class="hist-player">
+  <div class="hist-player-top">
+    <span id="histPlayTime">🕒 --:--:--</span>
+    <span id="histPlaySpeed" style="color: var(--primary);">0 km/h</span>
+    <button onclick="closeHistoryPlayer()" style="padding:2px 7px;font-size:0.72rem;" title="Cerrar reproductor">✕</button>
+  </div>
+  <div class="hist-player-controls">
+    <button id="histPlayBtn" class="primary" onclick="toggleHistoryPlay()">▶️</button>
+    <button onclick="stopHistoryPlay()" title="Reiniciar">⏹️</button>
+    <input type="range" id="histSlider" min="0" max="0" value="0" oninput="scrubHistoryPlay(this.value)" />
+    <select id="histSpeedMult" title="Velocidad de reproducción">
+      <option value="1">1x (Real)</option>
+      <option value="2">2x</option>
+      <option value="5" selected>5x</option>
+      <option value="10">10x</option>
+      <option value="20">20x</option>
+    </select>
+    <button id="histLoopBtn" class="hist-loop-btn" onclick="toggleHistoryLoop()" title="Repetir recorrido">🔁</button>
+  </div>
+</div>
 
 </body>
 </html>
